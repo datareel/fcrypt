@@ -6,7 +6,7 @@
 // Compiler Used: MSVC, BCC32, GCC, HPUX aCC, SOLARIS CC
 // Produced By: DataReel Software Development Team
 // File Creation Date: 07/21/2003
-// Date Last Modified: 10/24/2026
+// Date Last Modified: 12/18/2026
 // Copyright (c) 2003-2026 DataReel Software Development
 // ----------------------------------------------------------- // 
 // ------------- Program Description and Details ------------- // 
@@ -174,7 +174,7 @@ void HelpMessage()
   cout << "          Exit codes: 0 ok, 1 usage or other error, 2 the credential did not open a file, 3 file not found," << "\n" << flush;
   cout << "          5 --check-version found a v1 file, 7 a file cannot be read or is not an encrypted file" << "\n" << flush;
   cout << "          --debug (Turn on debugging and set optional level)" << "\n" << flush;
-  cout << "          --fips (Use only the OpenSSL FIPS provider, see README.txt)" << "\n" << flush;
+  cout << "          --fips (FIPS mode, opt-in: only the OpenSSL FIPS provider; also FCRYPT_FIPS=1, see README.txt)" << "\n" << flush;
   cout << "          --help (Display this help message and exit." << "\n" << flush;
   cout << "          --iter=num (Key iterations for old format files, new files store their own)" << "\n" << flush;
   cout << "          --key=aes_key (Use a key file for symmetric file decryption)" << "\n" << flush;
@@ -183,7 +183,7 @@ void HelpMessage()
 #else
   cout << "          --list-users (List the users with RSA key access and exit)" << "\n" << flush;
 #endif
-  cout << "          --no-fips (Do not use FIPS mode, needed for old format files on a FIPS system)" << "\n" << flush;
+  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1; old format files need FIPS mode off)" << "\n" << flush;
   cout << "          --no-path (Restore only the file name, without the stored path)" << "\n" << flush;
   cout << "          --outfile=fname (Write decrypted output to specified file name)" << "\n" << flush;
   cout << "          --outdir=dir (Write decrypted output to this directory)" << "\n" << flush;
@@ -723,7 +723,8 @@ int CheckFileFormat(const char *fname, int &fmt)
       cerr << "ERROR: Rerun with --no-fips, or convert the file with fmigrate --no-fips" << "\n" << flush;
       return 0;
     }
-    if(fips_request == FC_FIPS_OFF && FC_system_fips_requested()) {
+    // 12/18/2026: FIPS mode is opt-in, so also tell a host in FIPS mode
+    if((fips_request == FC_FIPS_OFF && FC_system_fips_requested()) || FC_host_fips_on()) {
       cerr << "NOTICE: Decrypting old format file " << fname << " outside FIPS mode" << "\n" << flush;
     }
   }

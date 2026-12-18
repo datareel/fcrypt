@@ -6,7 +6,7 @@
 // Compiler Used: MSVC, BCC32, GCC, HPUX aCC, SOLARIS CC
 // Produced By: DataReel Software Development Team
 // File Creation Date: 07/21/2003
-// Date Last Modified: 10/24/2026
+// Date Last Modified: 12/18/2026
 // Copyright (c) 2003-2026 DataReel Software Development
 // ----------------------------------------------------------- // 
 // ------------- Program Description and Details ------------- // 
@@ -212,10 +212,10 @@ void HelpMessage()
   cout << "          --decrypted-outfile=fname (Tell fdecrypt to write the decrypted output to specified file name)" << "\n" << flush;
   cout << "          --ext=.enc (Dot extension used for encrypted files)" << "\n" << flush;
   cout << "          --help (Display this help message and exit." << "\n" << flush;
-  cout << "          --fips (Use only the OpenSSL FIPS provider, see README.txt)" << "\n" << flush;
+  cout << "          --fips (FIPS mode, opt-in: only the OpenSSL FIPS provider; also FCRYPT_FIPS=1, see README.txt)" << "\n" << flush;
   cout << "          --iter=num (Set the number of PBKDF2 key iterations, default " << FC_DEF_ITERATIONS << ")" << "\n" << flush;
   cout << "          --key=aes_key (Use a key file for symmetric file encryption)" << "\n" << flush;
-  cout << "          --no-fips (Do not use FIPS mode, even if the system is in FIPS mode)" << "\n" << flush;
+  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1)" << "\n" << flush;
   cout << "          --outfile=fname (Write encrypted output to specified file name)" << "\n" << flush;
   cout << "          --outdir=dir (Write encrypted output to this directory)" << "\n" << flush;
   cout << "          --password (Use a password for symmetric file encryption, prompts for the password)" << "\n" << flush;

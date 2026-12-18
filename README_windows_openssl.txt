@@ -118,11 +118,15 @@ script with debug-VC-WIN64A, or debug-VC-WIN32 for 32-bit builds.
 -------------------
 FIPS MODE ON WINDOWS
 -------------------
-fcrypt and fdecrypt run in FIPS 140-3 mode with --fips, with
-FCRYPT_FIPS=1, or when the Windows "System cryptography: Use FIPS
-compliant algorithms" policy is enabled. FIPS mode needs the OpenSSL
-3.5.x LTS FIPS provider, fips.dll. The enable-fips and install_fips
-steps above build and install it:
+12/18/2026: FIPS mode is opt-in. fcrypt and fdecrypt run in FIPS 140-3
+mode only with --fips or FCRYPT_FIPS=1 (EPDB also EPDB_FIPS=1). The
+Windows "System cryptography: Use FIPS compliant algorithms" policy
+does not turn it on, so the programs work out of the box on a host
+with that policy on (common on Windows Server); "fcrypt --version"
+says when the policy is on and FIPS mode is off.
+
+FIPS mode needs the OpenSSL 3.5.x LTS FIPS provider, fips.dll. The
+enable-fips and install_fips steps above build and install it:
 
 e:\3plibs\openssl64\lib\ossl-modules\fips.dll
 e:\3plibs\openssl64\fipsmodule.cnf
@@ -133,16 +137,28 @@ must also have a CMVP certificate. Check the validated versions at
 https://openssl-library.org/source/ before relying on FIPS mode for
 compliance.
 
-On each computer that runs fcrypt in FIPS mode, copy fips.dll and
-openssl.exe next to fcrypt.exe, for example to C:\fcrypt, and run the
-FIPS provider self-test and install on that computer:
+The Encrypted Password Database setup installs fips.dll and
+openssl.exe with the programs (fcrypt, fdecrypt and fmigrate too),
+runs the FIPS provider self-test and install (openssl fipsinstall) on
+that computer, and writes openssl.cnf next to the programs. Nothing
+else is needed. If the self-test fails at install the setup still
+completes; only --fips then reports the error. Check FIPS mode with:
+
+epdb_auth_tool --fips --version
+fcrypt --fips --version
+
+For the fcrypt zip, on each computer that runs fcrypt in FIPS mode,
+copy fips.dll and openssl.exe next to fcrypt.exe, for example to
+C:\fcrypt, and run the FIPS provider self-test and install on that
+computer in an administrator command prompt:
 
 C:\fcrypt>openssl fipsinstall -out C:\fcrypt\fipsmodule.cnf -module C:\fcrypt\fips.dll
 
 Create C:\fcrypt\openssl.cnf. Use forward slashes in the .include
 path. OpenSSL reads a backslash in its configuration files as an escape
 character, so C:\fcrypt\fipsmodule.cnf would become C:fcryptfipsmodule.cnf,
-and the FIPS provider would not load:
+and the FIPS provider would not load. A path with spaces, such as
+C:/Program Files/..., needs no quotes:
 
 config_diagnostics = 1
 openssl_conf = openssl_init
@@ -158,20 +174,21 @@ activate = 1
 [default_sect]
 activate = 1
 
-Point OpenSSL at these files, for all users with setx /M or per
-user without it:
+In FIPS mode the programs look for fips.dll and openssl.cnf in their
+own folder, so no environment variables are needed. OPENSSL_MODULES
+and OPENSSL_CONF, if set, are used instead. Do not set them for the
+whole system: other OpenSSL programs would read this configuration.
 
-C:\fcrypt>setx /M OPENSSL_CONF C:\fcrypt\openssl.cnf
-C:\fcrypt>setx /M OPENSSL_MODULES C:\fcrypt
-
-Check FIPS mode in a new command prompt:
+Check FIPS mode in a command prompt:
 
 C:\fcrypt>fcrypt.exe --fips --version
 
 The output ends with "FIPS mode on, provider: OpenSSL FIPS Provider"
-and the provider version. In FIPS mode fdecrypt refuses files from
-releases before 2026.102. Use fdecrypt --no-fips to decrypt them, or
-fmigrate to convert them. See README.txt for details.
+and the provider version. If the provider cannot be loaded, the error
+names the folder searched and the fipsinstall command to run again.
+In FIPS mode fdecrypt refuses files from releases before 2026.102.
+Use fdecrypt without --fips, or fmigrate, to convert them. See
+README.txt for details.
 
 The 32-bit legacy build uses the fips.dll from the 32-bit OpenSSL
 build in the same way.

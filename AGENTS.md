@@ -150,8 +150,14 @@ default), RSA or SSH-RSA public keys of other users, and smart cards
 (PKCS#11: DoD CAC, PIV, YubiKey). Since 2026.110 an RSA or card user
 can be a quantum-resistant hybrid user: the RSA key or card and an
 ML-KEM-1024 key file (`--pq-key`) are both needed (README section
-QUANTUM-RESISTANT USERS). With `--fips`, `FCRYPT_FIPS=1` or a host in
-FIPS mode, only the OpenSSL FIPS provider is used. The design is
+QUANTUM-RESISTANT USERS). FIPS mode is opt-in (12/18/2026): with
+`--fips` or `FCRYPT_FIPS=1` only the OpenSSL FIPS provider is used. A
+host in FIPS mode (Linux `/proc/sys/crypto/fips_enabled`, the Windows
+FIPS algorithm policy, an OpenSSL configuration with `fips=yes`) does
+not turn it on; `fcrypt --version` says so. The exception is the RHEL 8
+`rhel8` build (system OpenSSL 1.1.1k), which follows the host. On
+Windows the Encrypted Password Database setup installs and self-tests
+the FIPS provider; check with `fcrypt --fips --version`. The design is
 at https://datareel.com/fcrypt/security_design.php.
 
 | Item | Linux | Windows |
@@ -256,9 +262,10 @@ release section to `README.txt`.
 - **RHEL 8 (2026.110):** two builds, `rhel8_openssl35` (preferred, OpenSSL
   3.5 built in) and `rhel8` (the FIPS-validated system OpenSSL 1.1.1, only
   for hosts in FIPS mode, no hybrid users). `install_fcrypt.sh` picks one
-  by the host's FIPS mode. The `rhel8_openssl35` build refuses to run on a
-  host in FIPS mode. RSA keys with a passphrase must be PKCS#8 in FIPS
-  mode.
+  by the host's FIPS mode. Since 12/18/2026 the `rhel8_openssl35` build
+  runs outside FIPS mode on a host in FIPS mode (it has no FIPS provider,
+  so `--fips` is refused there). RSA keys with a passphrase must be
+  PKCS#8 in FIPS mode.
 - **Crypto policy (2026.110):** with the RHEL FUTURE policy, new RSA
   access needs keys of at least 3072 bits; existing 2048-bit users still
   decrypt.

@@ -506,14 +506,24 @@ Backwards compatibility:
 * fdecrypt --iter applies only to files from older releases. New files
   store their iteration count.
 
-FIPS mode is on when:
+FIPS mode is opt-in (12/18/2026). It is on only when:
 
 * --fips is given, or
-* FCRYPT_FIPS=1 is set, or
-* the system is in FIPS mode: /proc/sys/crypto/fips_enabled is 1 on
-  Linux, the "System cryptography: Use FIPS compliant algorithms"
-  policy is enabled on Windows, or the OpenSSL configuration sets
-  fips=yes.
+* FCRYPT_FIPS=1 is set.
+
+A system in FIPS mode does not turn it on by itself: not
+/proc/sys/crypto/fips_enabled on Linux, not the Windows "System
+cryptography: Use FIPS compliant algorithms" policy, and not an
+OpenSSL configuration that sets fips=yes. The programs work out of the
+box on such a system, outside FIPS mode, and "fcrypt --version" says
+that the host is in FIPS mode and how to turn FIPS mode on. To run in
+FIPS mode on every run, set FCRYPT_FIPS=1 for the account or system
+(for example in /etc/profile.d or the Windows system environment).
+--no-fips overrides FCRYPT_FIPS=1 for one run.
+
+One exception: the RHEL 8 FIPS build (rhel8, Red Hat's system OpenSSL
+1.1.1k) cannot turn FIPS mode off. That library runs in FIPS mode by
+itself on a host in FIPS mode, so that build follows the host.
 
 In FIPS mode every crypto operation uses only the OpenSSL FIPS
 provider. If the FIPS provider cannot be loaded or fails its self-test,
@@ -522,8 +532,8 @@ the provider in use.
 
 In FIPS mode fdecrypt refuses files from older releases, because their
 format uses algorithms that are not FIPS approved. To decrypt one, run
-fdecrypt with --no-fips, which turns FIPS mode off for that run, even
-on a system in FIPS mode:
+fdecrypt without --fips and FCRYPT_FIPS=1, or with --no-fips, which
+turns FIPS mode off for that run:
 
 $ ./fdecrypt --no-fips --password testfile.enc
 
@@ -540,22 +550,29 @@ $ chmod 600 ~/.keys/id_rsa_pkcs8.pem
 FIPS mode needs OpenSSL 3.0 or later with a FIPS provider:
 
 * RHEL 9 and 10: enable FIPS mode with "fips-mode-setup --enable" and
-  reboot. The system OpenSSL FIPS provider is used.
+  reboot, then run with --fips or FCRYPT_FIPS=1. The system OpenSSL
+  FIPS provider is used.
 
 * RHEL 8: install the rhel8 build (install_fcrypt.sh picks it on a host
   in FIPS mode). It uses Red Hat's FIPS-validated system OpenSSL 1.1.1,
   which runs in FIPS mode on a host in FIPS mode; --fips is refused on a
   host that is not. The rhel8_openssl35 build has no FIPS provider: on a
-  host in FIPS mode it refuses to run (FIPS provider not found) unless
-  given --no-fips, and install_fcrypt.sh warns if it is chosen there.
+  host in FIPS mode it runs outside FIPS mode (since 12/18/2026; before,
+  it refused to run unless given --no-fips), --fips is refused with
+  "FIPS provider could not be loaded", and install_fcrypt.sh warns if it
+  is chosen there.
   Tested 11/19/2026 on a RHEL 8.10 host in FIPS mode: the rhel8 build
   reports FIPS mode on and passes the build, keymgmt, security and
   compatibility tests. Give it RSA keys with a passphrase in PKCS#8
   format: in FIPS mode the RHEL 8 openssl command cannot make or read a
   traditional (MD5 based) PEM key with a passphrase either.
 
-* Windows: build the OpenSSL 3.5.x LTS FIPS provider, see FIPS MODE ON
-  WINDOWS in README_windows_openssl.txt.
+* Windows: FIPS mode needs the OpenSSL 3.5.x LTS FIPS provider,
+  fips.dll, next to fcrypt.exe with its fipsmodule.cnf and openssl.cnf.
+  The Encrypted Password Database setup installs them and runs the FIPS
+  self-test (openssl fipsinstall). For the fcrypt zip see FIPS MODE ON
+  WINDOWS in README_windows_openssl.txt. Check with:
+  fcrypt --fips --version
 
 For FIPS 140-3 compliance the FIPS provider version must have a CMVP
 certificate. On Linux use the FIPS provider that comes with the OS. On
@@ -656,8 +673,9 @@ see the following readme file: README_VisualStudio.txt
 The Windows build requires the OpenSSL library. Use only an OpenSSL
 3.5.x LTS release, built as 64-bit x64 (and as 32-bit x86 only for
 legacy builds). The build stops with an error for any other OpenSSL
-version. FIPS mode also needs the OpenSSL 3.5.x FIPS provider,
-fips.dll, see FIPS MODE ON WINDOWS in README_windows_openssl.txt.
+version. FIPS mode (opt-in, --fips or FCRYPT_FIPS=1) also needs the
+OpenSSL 3.5.x FIPS provider, fips.dll, see FIPS MODE ON WINDOWS in
+README_windows_openssl.txt.
 
 For instructions on how to build OpenSSL for Windows please see the
 following readme file: README_windows_openssl.txt 

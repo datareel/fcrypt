@@ -6,7 +6,7 @@
 // Compiler Used: MSVC, GCC
 // Produced By: DataReel Software Development Team
 // File Creation Date: 10/25/2026
-// Date Last Modified: 10/25/2026
+// Date Last Modified: 12/18/2026
 // Copyright (c) 2001-2026 DataReel Software Development
 // ----------------------------------------------------------- //
 // ---------- Include File Description and Details  ---------- //
@@ -39,10 +39,16 @@ Outside FIPS mode a library context with the "default" provider is
 used, so --no-fips also works on a host whose OpenSSL configuration
 turns on FIPS for every program.
 
-FIPS mode is on when --fips is given, when FCRYPT_FIPS=1 is set, or
-when the system is in FIPS mode (Linux /proc/sys/crypto/fips_enabled
-is 1, the Windows FIPS algorithm policy is enabled, or the OpenSSL
-configuration sets fips=yes). --no-fips turns it off for one run.
+FIPS mode is opt-in (12/18/2026): it is on only when --fips is given
+or FCRYPT_FIPS=1 is set (EPDB also EPDB_FIPS=1). A host in FIPS mode
+(Linux /proc/sys/crypto/fips_enabled is 1, an OpenSSL configuration
+with fips=yes, the Windows FIPS algorithm policy) does not turn it on;
+FC_host_fips_on() reads the host for FC_crypto_status(). --no-fips
+overrides FCRYPT_FIPS=1 for one run. The RHEL 8 system OpenSSL 1.1.1k
+build is the exception: that library follows the host by itself.
+
+In FIPS mode the Windows build loads fips.dll and openssl.cnf from the
+program's folder unless OPENSSL_MODULES or OPENSSL_CONF say otherwise.
 
 FIPS mode needs OpenSSL 3.0 or later. Builds with an older OpenSSL
 refuse --fips, and run outside FIPS mode on a host in FIPS mode.
@@ -55,7 +61,7 @@ refuse --fips, and run outside FIPS mode on a host in FIPS mode.
 #include "gxstring.h"
 
 enum {
-  FC_FIPS_AUTO = 0, // FIPS mode if FCRYPT_FIPS=1 or the system is in FIPS mode
+  FC_FIPS_AUTO = 0, // FIPS mode only if FCRYPT_FIPS=1 (opt-in, 12/18/2026)
   FC_FIPS_ON,       // --fips
   FC_FIPS_OFF       // --no-fips
 };
@@ -69,8 +75,15 @@ void FC_crypto_cleanup();
 // True when FC_crypto_init() turned FIPS mode on
 int FC_fips_mode();
 
-// True if the system or the environment asks for FIPS mode
+// True if the environment asks for FIPS mode (FCRYPT_FIPS=1). Since
+// 12/18/2026 the host's FIPS mode does not count, see FC_host_fips_on().
 int FC_system_fips_requested();
+
+// True if the host is in FIPS mode: Linux /proc/sys/crypto/fips_enabled,
+// an OpenSSL configuration with fips=yes, or the Windows "System
+// cryptography: Use FIPS compliant algorithms" policy. It does not turn
+// on FIPS mode; FC_crypto_status() reports it (12/18/2026).
+int FC_host_fips_on();
 
 // One line describing the providers in use, for --version and -v
 gxString FC_crypto_status();

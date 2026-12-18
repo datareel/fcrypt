@@ -6,7 +6,7 @@
 // Compiler Used: MSVC, GCC
 // Produced By: DataReel Software Development Team
 // File Creation Date: 10/25/2026
-// Date Last Modified: 10/25/2026
+// Date Last Modified: 12/18/2026
 // Copyright (c) 2001-2026 DataReel Software Development
 // ----------------------------------------------------------- //
 // ------------- Program Description and Details ------------- //
@@ -83,13 +83,26 @@ static void fc_add_openssl_errors(gxString &err)
 
 int FC_system_fips_requested()
 {
-  // --no-fips turns off fips=yes in the default library context, so
-  // answer with what the system asked for before that
+  // 12/18/2026: FIPS mode is opt-in on every system: only --fips,
+  // FCRYPT_FIPS=1 or the caller's own setting (EPDB_FIPS=1 in EPDB) turn
+  // it on. A host in FIPS mode (Linux /proc/sys/crypto/fips_enabled, an
+  // OpenSSL configuration with fips=yes, the Windows "System cryptography:
+  // Use FIPS compliant algorithms" policy) no longer does, so the programs
+  // work out of the box there even when no FIPS provider is set up.
+  // FC_host_fips_on() still reads the host, for FC_crypto_status().
+  // The RHEL 8 system OpenSSL 1.1.1k build is the exception: that
+  // library runs in FIPS mode by itself on a host in FIPS mode.
   if(fc_system_fips != -1) return fc_system_fips;
 
   const char *env = getenv("FCRYPT_FIPS");
   if(env && strcmp(env, "1") == 0) return 1;
+  return 0;
+}
 
+static int fc_host_fips = -1; // Set by FC_crypto_init()
+
+static int fc_read_host_fips()
+{
 #if defined (__LINUX__)
   FILE *fp = fopen("/proc/sys/crypto/fips_enabled", "r");
   if(fp) {
@@ -116,10 +129,58 @@ int FC_system_fips_requested()
   return 0;
 }
 
+int FC_host_fips_on()
+{
+  // FC_crypto_init() may change fips=yes in the default library context,
+  // so answer with what the host asked for before that
+  if(fc_host_fips != -1) return fc_host_fips;
+  return fc_read_host_fips();
+}
+
+#if defined (__WIN32__) && OPENSSL_VERSION_NUMBER >= 0x30000000L
+// 12/18/2026: The folder of the running program, with no trailing
+// backslash, in the code page given (CP_UTF8 or CP_ACP). Returns 0 if it
+// cannot be found or written in that code page.
+static int fc_exe_dir(UINT codepage, gxString &dir)
+{
+  wchar_t wpath[MAX_PATH * 4];
+  DWORD n = GetModuleFileNameW(0, wpath, (DWORD)(sizeof(wpath) / sizeof(wpath[0])));
+  if(n == 0 || n >= (DWORD)(sizeof(wpath) / sizeof(wpath[0]))) return 0;
+  wpath[n] = L'\0';
+  wchar_t *slash = wcsrchr(wpath, L'\\');
+  if(!slash) return 0;
+  *slash = L'\0';
+  BOOL lossy = FALSE;
+  int len = WideCharToMultiByte(codepage, 0, wpath, -1, 0, 0, 0, (codepage == CP_UTF8) ? 0 : &lossy);
+  if(len <= 0 || lossy) return 0;
+  char *buf = new char[len];
+  lossy = FALSE;
+  int ok = WideCharToMultiByte(codepage, 0, wpath, -1, buf, len, 0, (codepage == CP_UTF8) ? 0 : &lossy);
+  if(ok > 0 && !lossy) dir << clear << buf;
+  delete[] buf;
+  return (ok > 0 && !lossy) ? 1 : 0;
+}
+
+static int fc_file_exists_utf8(const char *path)
+{
+  int wlen = MultiByteToWideChar(CP_UTF8, 0, path, -1, 0, 0);
+  if(wlen <= 0) return 0;
+  wchar_t *wbuf = new wchar_t[wlen];
+  int exists = 0;
+  if(MultiByteToWideChar(CP_UTF8, 0, path, -1, wbuf, wlen) > 0) {
+    DWORD attr = GetFileAttributesW(wbuf);
+    exists = (attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY));
+  }
+  delete[] wbuf;
+  return exists;
+}
+#endif
+
 int FC_crypto_init(int fips_request, gxString &err)
 {
   FC_crypto_cleanup();
   fc_system_fips = FC_system_fips_requested();
+  fc_host_fips = fc_read_host_fips();
 
   // 11/18/2026: The shared library must be OpenSSL 3.5 LTS or later too,
   // not only the headers the program was built with (except the RHEL 8
@@ -149,15 +210,58 @@ int FC_crypto_init(int fips_request, gxString &err)
     // load the OpenSSL configuration file into this context first. The
     // configuration may activate other providers as well.
     ERR_clear_error();
+#if defined (__WIN32__)
+    // 12/18/2026: The Windows setup installs fips.dll, fipsmodule.cnf and
+    // openssl.cnf next to the programs. Look for fips.dll there unless
+    // OPENSSL_MODULES says where it is, and use that openssl.cnf unless
+    // OPENSSL_CONF names one. The search path is set before the
+    // configuration is loaded, since the configuration loads the FIPS
+    // provider. The module folder is in the ANSI code page (OpenSSL
+    // loads the DLL with LoadLibraryA) and the configuration file in
+    // UTF-8 (OpenSSL opens files by their UTF-8 name).
+    gxString win_exe_dir;
+    fc_exe_dir(CP_UTF8, win_exe_dir);
+    if(!getenv("OPENSSL_MODULES")) {
+      gxString mod_dir;
+      if(fc_exe_dir(CP_ACP, mod_dir)) OSSL_PROVIDER_set_default_search_path(fc_libctx, mod_dir.c_str());
+    }
+    gxString win_conf;
+    if(!getenv("OPENSSL_CONF") && !win_exe_dir.is_null()) {
+      win_conf << clear << win_exe_dir << "\\openssl.cnf";
+      if(!fc_file_exists_utf8(win_conf.c_str())) win_conf.Clear();
+    }
+    if(!win_conf.is_null()) OSSL_LIB_CTX_load_config(fc_libctx, win_conf.c_str());
+    else OSSL_LIB_CTX_load_config(fc_libctx, 0);
+#else
     OSSL_LIB_CTX_load_config(fc_libctx, 0);
+#endif
     fc_main_provider = OSSL_PROVIDER_load(fc_libctx, "fips");
     if(!fc_main_provider) {
+      // 12/18/2026: FIPS mode is opt-in, so the way out is to run
+      // without the setting that asked for it
       err << clear << "FIPS mode: the OpenSSL FIPS provider could not be loaded. "
-	  << "Install the FIPS provider and run openssl fipsinstall, or use --no-fips";
+	  << "Install the FIPS provider and run openssl fipsinstall, or run without "
+	  << "--fips, EPDB_FIPS=1 and FCRYPT_FIPS=1";
       const char *conf = getenv("OPENSSL_CONF");
       const char *mods = getenv("OPENSSL_MODULES");
       err << "\n  OPENSSL_CONF=" << (conf ? conf : "(not set)")
 	  << "\n  OPENSSL_MODULES=" << (mods ? mods : "(not set)");
+#if defined (__WIN32__)
+      // 12/18/2026: Where the Windows build looked, and how to set it up
+      if(!win_exe_dir.is_null()) {
+	if(!mods) err << "\n  fips.dll searched for in " << win_exe_dir;
+	if(!conf) {
+	  if(!win_conf.is_null()) err << "\n  configuration file: " << win_conf;
+	  else err << "\n  no openssl.cnf in " << win_exe_dir;
+	}
+      }
+      if(!win_exe_dir.is_null()) {
+	err << "\n  To set up the FIPS provider again, in an administrator command prompt run:"
+	    << "\n    \"" << win_exe_dir << "\\openssl.exe\" fipsinstall -out \"" << win_exe_dir
+	    << "\\fipsmodule.cnf\" -module \"" << win_exe_dir << "\\fips.dll\"";
+      }
+      err << "\n  or reinstall with the setup. See FIPS MODE ON WINDOWS in README_windows_openssl.txt.";
+#endif
       fc_add_openssl_errors(err);
       FC_crypto_cleanup();
       return 0;
@@ -262,6 +366,7 @@ void FC_crypto_cleanup()
 #endif
   fc_fips_mode = 0;
   fc_system_fips = -1;
+  fc_host_fips = -1;
 }
 
 int FC_fips_mode()
@@ -286,6 +391,16 @@ gxString FC_crypto_status()
   }
   else {
     s << "FIPS mode off, crypto not initialized";
+  }
+  // 12/18/2026: FIPS mode is opt-in, so say when the host is in FIPS
+  // mode and the program is not
+  if(!fc_fips_mode && FC_host_fips_on()) {
+#if defined (__WIN32__)
+    s << "\nThe Windows FIPS policy is on";
+#else
+    s << "\nThe host (or the OpenSSL configuration) is in FIPS mode";
+#endif
+    s << "; FIPS mode is off unless --fips or EPDB_FIPS=1/FCRYPT_FIPS=1";
   }
 #else
   s << (fc_fips_mode ? "FIPS mode on" : "FIPS mode off") << ", Red Hat system OpenSSL FIPS module ("

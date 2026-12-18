@@ -14,8 +14,9 @@
 # old format truncation and reordering tests need files from 2026.101,
 # the first release that adds an integrity record to old format files.
 #
-# To run the tests in FIPS mode, set FCRYPT_FIPS=1, or point
-# OPENSSL_CONF at a configuration that turns on FIPS mode. The old
+# To run the tests in FIPS mode, set FCRYPT_FIPS=1 (FIPS mode is opt-in
+# since 12/18/2026: a host or OpenSSL configuration in FIPS mode does
+# not turn it on, except in the RHEL 8 system OpenSSL build). The old
 # format tests then decrypt with --no-fips.
 
 NEW_DIR=$(cd $(dirname $0) && pwd)

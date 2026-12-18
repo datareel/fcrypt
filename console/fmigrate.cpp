@@ -6,7 +6,7 @@
 // Compiler Used: MSVC, GCC
 // Produced By: DataReel Software Development Team
 // File Creation Date: 10/25/2026
-// Date Last Modified: 10/25/2026
+// Date Last Modified: 12/18/2026
 // Copyright (c) 2003-2026 DataReel Software Development
 // ----------------------------------------------------------- //
 // ------------- Program Description and Details ------------- //
@@ -234,12 +234,12 @@ void HelpMessage()
   cout << "          --allow-unencrypted (Convert mode 0 test files that are not encrypted)" << "\n" << flush;
   cout << "          --check (Show the format of each file and exit, no key needed)" << "\n" << flush;
   cout << "          --debug (Turn on debugging and set optional level)" << "\n" << flush;
-  cout << "          --fips (Use only the OpenSSL FIPS provider, cannot read old files)" << "\n" << flush;
+  cout << "          --fips (FIPS mode, opt-in: only the OpenSSL FIPS provider, cannot read old files; also FCRYPT_FIPS=1)" << "\n" << flush;
   cout << "          --help (Display this help message and exit." << "\n" << flush;
   cout << "          --iter=num (Key iterations used to encrypt the old files, default " << AES_DEF_ITERATIONS << ")" << "\n" << flush;
   cout << "          --key=aes_key (Key file the old files were encrypted with)" << "\n" << flush;
   cout << "          --new-iter=num (PBKDF2 iterations for the new files, default " << FC_DEF_ITERATIONS << ")" << "\n" << flush;
-  cout << "          --no-fips (Do not use FIPS mode, needed on a system in FIPS mode)" << "\n" << flush;
+  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1)" << "\n" << flush;
   cout << "          --outdir=dir (Write the new files to this directory and keep the old files)" << "\n" << flush;
   cout << "          --password (Password the old files were encrypted with)" << "\n" << flush;
   cout << "          --rsa-key=file (Open the old files with a private RSA key)" << "\n" << flush;

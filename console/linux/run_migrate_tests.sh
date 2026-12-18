@@ -13,8 +13,9 @@
 # Use 2026.101 for the tests of modified old files, since it is the
 # first release that adds an integrity record to old format files.
 #
-# To run the tests on a system in FIPS mode, set FCRYPT_FIPS=1 or point
-# OPENSSL_CONF at a configuration that turns on FIPS mode. fmigrate then
+# To run the tests in FIPS mode, set FCRYPT_FIPS=1 (FIPS mode is opt-in
+# since 12/18/2026: a host or OpenSSL configuration in FIPS mode does
+# not turn it on, except in the RHEL 8 system OpenSSL build). fmigrate then
 # needs --no-fips, and the new files are decrypted in FIPS mode.
 
 if [ $# -lt 1 ]; then

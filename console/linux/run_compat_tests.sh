@@ -16,8 +16,9 @@
 #   git archive 2023.107 | tar -x -C /tmp/fcrypt-2023.107
 #   cd /tmp/fcrypt-2023.107/console/linux && make
 #
-# To run the tests in FIPS mode, set FCRYPT_FIPS=1, or point
-# OPENSSL_CONF at a configuration that turns on FIPS mode. Old format
+# To run the tests in FIPS mode, set FCRYPT_FIPS=1 (FIPS mode is opt-in
+# since 12/18/2026: a host or OpenSSL configuration in FIPS mode does
+# not turn it on, except in the RHEL 8 system OpenSSL build). Old format
 # files are then decrypted with --no-fips, and the tests check that
 # they are refused without it. The older builds always run with the
 # FIPS settings removed from their environment, and so do the openssl
