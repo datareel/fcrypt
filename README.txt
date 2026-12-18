@@ -1,6 +1,6 @@
 File encryption and decryption utility
 
-Release 2026.110
+Release 2026.111
 
 Supports Windows 11, Windows Server 2022 and Windows Server 2025
 (64-bit by default; 32-bit builds for legacy systems)
@@ -43,7 +43,37 @@ FEATURES:
 	DataReel 6.3 security fixes (2026.108)
 	DataReel 6.4.1 (2026.109)
 	Quantum-resistant users, RSA or smart card + ML-KEM-1024 (2026.110)
+	FIPS mode is opt-in, Windows FIPS provider next to the programs (2026.111)
 	
+RELEASE 2026.111: FIPS MODE IS OPT-IN
+-------------------------------------
+* FIPS mode is opt-in on every platform: it is on only with --fips or
+  FCRYPT_FIPS=1 (EPDB_FIPS=1 in the Encrypted Password Database). A
+  host in FIPS mode no longer turns it on by itself: not the Windows
+  "System cryptography: Use FIPS compliant algorithms" policy, not
+  /proc/sys/crypto/fips_enabled on Linux, not an OpenSSL configuration
+  with fips=yes. fcrypt --version says when the host is in FIPS mode
+  and FIPS mode is off. The RHEL 8 FIPS build (rhel8, Red Hat's system
+  OpenSSL 1.1.1k) is the exception: that library follows the host.
+* Fix: on a Windows host with the FIPS policy on (common on Windows
+  Server 2022 and 2025), the programs stopped with "FIPS mode: the
+  OpenSSL FIPS provider could not be loaded" when no FIPS provider was
+  set up. They now run outside FIPS mode there.
+* Windows FIPS mode finds fips.dll and openssl.cnf in the programs' own
+  folder (OPENSSL_MODULES and OPENSSL_CONF still win when set), so no
+  environment variable is needed. The Windows zips include fips.dll and
+  openssl.exe from the OpenSSL 3.5.9 build; run openssl fipsinstall
+  once and write openssl.cnf as in FIPS MODE ON WINDOWS in
+  README_windows_openssl.txt. The Encrypted Password Database setup
+  does both at install. If the provider cannot be loaded, the error
+  names the folder searched and the fipsinstall command.
+* The rhel8_openssl35 build runs outside FIPS mode on a RHEL 8 host in
+  FIPS mode (before, it refused to run without --no-fips); it has no
+  FIPS provider, so --fips is refused there. install_fcrypt.sh still
+  picks the rhel8 build on a RHEL 8 host in FIPS mode.
+* The file format is unchanged (2026102): 2026.102 to 2026.111 decrypt
+  each other's files, and hybrid users need 2026.110 or later.
+
 RELEASE 2026.110: QUANTUM-RESISTANT USERS AND OPENSSL 3.5 LTS
 -------------------------------------------------------------
 * AI-assisted install, build, upgrade and support: AGENTS.md (with

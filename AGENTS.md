@@ -4,8 +4,8 @@ This file is for AI-assisted work on fcrypt, the DataReel file encryption
 utility (`fcrypt`, `fdecrypt` and `fmigrate`): it tells an AI agent
 (Gemini CLI, Claude Code, GitHub Copilot, Codex and others) how to assist
 a site's own administrators and developers to install fcrypt, build it
-from source, upgrade older releases to the current release, 2026.110
-(quantum-resistant hybrid users, OpenSSL 3.5 LTS builds), maintain a
+from source, upgrade older releases to the current release, 2026.111
+(FIPS mode opt-in; 2026.110: quantum-resistant hybrid users, OpenSSL 3.5 LTS builds), maintain a
 fork, and troubleshoot. The agent assists; it does not replace
 the administrators or DataReel support, and it never acts autonomously
 (section 0). The people review and approve every step, and problems the
@@ -249,12 +249,17 @@ release section to `README.txt`.
    the FIPS mode. The person encrypts and decrypts a test file of their
    own; the agent never sees the password or the file (rule 1).
 
-## 5. AI-assisted upgrade to 2026.110
+## 5. AI-assisted upgrade to 2026.111
 
 ### 5.1 What changes, and what does not
 
+- **FIPS mode (2026.111):** opt-in. Only `--fips` or `FCRYPT_FIPS=1`
+  turn it on; a host in FIPS mode does not (except the RHEL 8 `rhel8`
+  build). A site that relied on the host turning it on sets
+  `FCRYPT_FIPS=1` for the accounts and services that must run in FIPS
+  mode, with the person's OK, and checks `fcrypt --version`.
 - **File format:** 2026.102 and later write the 2026102 format, and
-  2026.110 writes the same format, so 2026.102 to 2026.110 decrypt each
+  2026.110 and 2026.111 write the same format, so 2026.102 to 2026.111 decrypt each
   other's files with a password, key file or RSA-only user. Opening a
   file as a hybrid (RSA or card + ML-KEM-1024) user needs 2026.110:
   upgrade every computer that opens a file as a hybrid user, or rekeys
@@ -288,7 +293,7 @@ release section to `README.txt`.
 2. **Back up** the old programs and the encrypted files the person uses
    (rule 3).
 3. **Install** the new release (section 4), replacing the old programs.
-4. **Check:** `fcrypt --version` says 2026.110 and shows the OpenSSL
+4. **Check:** `fcrypt --version` says 2026.111 and shows the OpenSSL
    build and the FIPS mode; `fdecrypt --check-version`
    for the person's files (exit 0 = v2, exit 5 = v1).
 5. **Decrypt a test file once** (the person) and compare it with the
@@ -297,7 +302,7 @@ release section to `README.txt`.
    (`fmigrate --check` first, then with `--outdir` or after a backup).
 
 Roll back: copy the previous programs back (`install_fcrypt.sh` keeps
-them as name.backup-<time>). Files written by 2026.110 decrypt with
+them as name.backup-<time>). Files written by 2026.110 and 2026.111 decrypt with
 2026.102 and later, except as a hybrid user; v1 files converted by `fmigrate` do not
 decrypt with releases before 2026.102, so keep the old copies until every
 computer is upgraded.
