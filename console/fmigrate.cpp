@@ -239,7 +239,7 @@ void HelpMessage()
   cout << "          --iter=num (Key iterations used to encrypt the old files, default " << AES_DEF_ITERATIONS << ")" << "\n" << flush;
   cout << "          --key=aes_key (Key file the old files were encrypted with)" << "\n" << flush;
   cout << "          --new-iter=num (PBKDF2 iterations for the new files, default " << FC_DEF_ITERATIONS << ")" << "\n" << flush;
-  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1)" << "\n" << flush;
+  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1; --fips and --no-fips work in any position)" << "\n" << flush;
   cout << "          --outdir=dir (Write the new files to this directory and keep the old files)" << "\n" << flush;
   cout << "          --password (Password the old files were encrypted with)" << "\n" << flush;
   cout << "          --rsa-key=file (Open the old files with a private RSA key)" << "\n" << flush;
@@ -989,6 +989,14 @@ int main(int argc, char **argv)
   int num_dirs = 0;
   int err = 0;
   gxString err_str;
+
+  // 12/18/2026: --fips and --no-fips are read before the other options, so
+  // --version reports FIPS mode whatever the argument order (--version
+  // --fips said FIPS mode off). The last one given wins, as before.
+  for(int i = 1; i < argc; i++) {
+    if(strcmp(argv[i], "--fips") == 0) fips_request = FC_FIPS_ON;
+    else if(strcmp(argv[i], "--no-fips") == 0) fips_request = FC_FIPS_OFF;
+  }
 
   char curr_pwd[futils_MAX_DIR_LENGTH];
   while(narg < argc) {

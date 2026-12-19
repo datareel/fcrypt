@@ -147,6 +147,11 @@ completes; only --fips then reports the error. Check FIPS mode with:
 epdb_auth_tool --fips --version
 fcrypt --fips --version
 
+--fips works in any position on the command line (--version --fips
+gives the same answer). In PowerShell, FCRYPT_FIPS=1 for one session:
+
+$env:FCRYPT_FIPS=1; fcrypt --version; Remove-Item Env:FCRYPT_FIPS
+
 For the fcrypt zip, on each computer that runs fcrypt in FIPS mode,
 copy fips.dll and openssl.exe next to fcrypt.exe, for example to
 C:\fcrypt, and run the FIPS provider self-test and install on that

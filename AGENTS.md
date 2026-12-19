@@ -258,6 +258,8 @@ release section to `README.txt`.
   build). A site that relied on the host turning it on sets
   `FCRYPT_FIPS=1` for the accounts and services that must run in FIPS
   mode, with the person's OK, and checks `fcrypt --version`.
+  `--fips` and `--no-fips` work in any position on the command line
+  (before 2026.111, `--version --fips` reported FIPS mode off).
 - **File format:** 2026.102 and later write the 2026102 format, and
   2026.110 and 2026.111 write the same format, so 2026.102 to 2026.111 decrypt each
   other's files with a password, key file or RSA-only user. Opening a

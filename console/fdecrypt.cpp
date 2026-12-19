@@ -183,7 +183,7 @@ void HelpMessage()
 #else
   cout << "          --list-users (List the users with RSA key access and exit)" << "\n" << flush;
 #endif
-  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1; old format files need FIPS mode off)" << "\n" << flush;
+  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1; old format files need FIPS mode off; --fips and --no-fips work in any position)" << "\n" << flush;
   cout << "          --no-path (Restore only the file name, without the stored path)" << "\n" << flush;
   cout << "          --outfile=fname (Write decrypted output to specified file name)" << "\n" << flush;
   cout << "          --outdir=dir (Write decrypted output to this directory)" << "\n" << flush;
@@ -1065,6 +1065,14 @@ int main(int argc, char **argv)
     cerr << "Encountered fatal fcrypt error" << "\n";
     cerr << "Error setting top present working DIR" << "\n";
     return ExitProgram(1);
+  }
+
+  // 12/18/2026: --fips and --no-fips are read before the other options, so
+  // --version reports FIPS mode whatever the argument order (--version
+  // --fips said FIPS mode off). The last one given wins, as before.
+  for(int i = 1; i < argc; i++) {
+    if(strcmp(argv[i], "--fips") == 0) fips_request = FC_FIPS_ON;
+    else if(strcmp(argv[i], "--no-fips") == 0) fips_request = FC_FIPS_OFF;
   }
 
   if(argc >= 2) {

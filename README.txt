@@ -71,6 +71,9 @@ RELEASE 2026.111: FIPS MODE IS OPT-IN
   FIPS mode (before, it refused to run without --no-fips); it has no
   FIPS provider, so --fips is refused there. install_fcrypt.sh still
   picks the rhel8 build on a RHEL 8 host in FIPS mode.
+* --fips and --no-fips work in any position on the command line. Before,
+  --version was handled as soon as it was read, so "fcrypt --version
+  --fips" said FIPS mode off; put either option before or after it.
 * The file format is unchanged (2026102): 2026.102 to 2026.111 decrypt
   each other's files, and hybrid users need 2026.110 or later.
 
@@ -150,7 +153,8 @@ RELEASE 2026.110: QUANTUM-RESISTANT USERS AND OPENSSL 3.5 LTS
   allowed by every policy (AES-256, HMAC-SHA256, PBKDF2-SHA256, RSA-OAEP
   SHA-256, ML-KEM-1024). FIPS mode is read from
   /proc/sys/crypto/fips_enabled, not from the policy, and the
-  rhel8_openssl35 build refuses to run on a host in FIPS mode.
+  rhel8_openssl35 build refuses to run on a host in FIPS mode (2026.110;
+  since 2026.111 it runs outside FIPS mode there).
 * Adding a user is all or nothing: --add-rsa-key and --add-smartcard-cert
   write the file to a temp file, check that it decrypts to the same data
   and rename it over the original, as --remove-user does, and take the
@@ -549,7 +553,9 @@ box on such a system, outside FIPS mode, and "fcrypt --version" says
 that the host is in FIPS mode and how to turn FIPS mode on. To run in
 FIPS mode on every run, set FCRYPT_FIPS=1 for the account or system
 (for example in /etc/profile.d or the Windows system environment).
---no-fips overrides FCRYPT_FIPS=1 for one run.
+--no-fips overrides FCRYPT_FIPS=1 for one run. --fips and --no-fips
+work in any position on the command line, before or after --version;
+when both are given the last one wins.
 
 One exception: the RHEL 8 FIPS build (rhel8, Red Hat's system OpenSSL
 1.1.1k) cannot turn FIPS mode off. That library runs in FIPS mode by

@@ -217,7 +217,7 @@ a validated cryptographic module.</p>
 <code>/proc/sys/crypto/fips_enabled</code>, the Windows "System cryptography: Use FIPS compliant algorithms"
 policy, an OpenSSL configuration with <code>fips=yes</code>), so the programs work on such a host out of the box;
 <code>--version</code> says the host is in FIPS mode. The RHEL 8 build on the system OpenSSL 1.1.1k follows the
-host, since that library runs in FIPS mode by itself. <code>--no-fips</code> overrides <code>FCRYPT_FIPS=1</code> for one run. <code>fcrypt --version</code> shows the mode and the provider
+host, since that library runs in FIPS mode by itself. <code>--no-fips</code> overrides <code>FCRYPT_FIPS=1</code> for one run; <code>--fips</code> and <code>--no-fips</code> work in any position on the command line (2026.111). <code>fcrypt --version</code> shows the mode and the provider
 in use.</li>
 <li><b>How:</b> the programs make their own OpenSSL library context with only the <code>fips</code> and
 <code>base</code> providers loaded and <code>fips=yes</code> as the default property, and set

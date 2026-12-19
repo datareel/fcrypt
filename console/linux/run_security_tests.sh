@@ -244,6 +244,20 @@ NTOOL="python3 -I ${testDIR}/newtool.py"
 echo "Starting tests at $(date)" | tee -a ${logFILE}
 echo "$(${FDECRYPT} --version 2>&1 | grep "FIPS mode")" | tee -a ${logFILE}
 
+# 12/18/2026: --fips and --no-fips work in any position; --version --fips
+# said FIPS mode off before 2026.111
+echo "" | tee -a ${logFILE}
+echo "FIPS option order tests" | tee -a ${logFILE}
+for P in "${FCRYPT}" "${FDECRYPT}" "${NEW_DIR}/fmigrate"; do
+    n=$(basename ${P})
+    a=$(${P} --fips --version 2>&1 | grep -m1 "^FIPS mode\|FIPS mode:")
+    b=$(${P} --version --fips 2>&1 | grep -m1 "^FIPS mode\|FIPS mode:")
+    [ -n "${a}" ] && [ "${a}" = "${b}" ] && ! echo "${b}" | grep -q "^FIPS mode off"
+    result "${n}: --version --fips and --fips --version report FIPS mode the same way" $?
+    FCRYPT_FIPS=1 ${P} --version --no-fips 2>&1 | grep -q "^FIPS mode off"
+    result "${n}: --version --no-fips turns off FCRYPT_FIPS=1" $?
+done
+
 echo "" | tee -a ${logFILE}
 echo "Private key file permission tests" | tee -a ${logFILE}
 
