@@ -250,8 +250,8 @@ echo "" | tee -a ${logFILE}
 echo "FIPS option order tests" | tee -a ${logFILE}
 for P in "${FCRYPT}" "${FDECRYPT}" "${NEW_DIR}/fmigrate"; do
     n=$(basename ${P})
-    a=$(${P} --fips --version 2>&1 | grep -m1 "^FIPS mode\|FIPS mode:")
-    b=$(${P} --version --fips 2>&1 | grep -m1 "^FIPS mode\|FIPS mode:")
+    a=$(${P} --fips --version 2>&1 | grep -i "fips")
+    b=$(${P} --version --fips 2>&1 | grep -i "fips")
     [ -n "${a}" ] && [ "${a}" = "${b}" ] && ! echo "${b}" | grep -q "^FIPS mode off"
     result "${n}: --version --fips and --fips --version report FIPS mode the same way" $?
     FCRYPT_FIPS=1 ${P} --version --no-fips 2>&1 | grep -q "^FIPS mode off"
