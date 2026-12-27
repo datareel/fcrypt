@@ -42,6 +42,14 @@ not used because it has no way to read the node certificate for a pin.
 #define __USE_GX_SSL_EXTENSIONS__
 #endif
 
+#if defined (__WIN32__)
+// 12/27/2026: winsock2.h and ws2tcpip.h before gxssl.h, which includes
+// windows.h and (gxstypes.h) winsock.h: winsock2.h after winsock.h does
+// not compile, and winsock2.h first makes winsock.h a no-op.
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
+
 #include "gxssl.h"
 #include "gxheader.h"
 #include "fckms.h"
