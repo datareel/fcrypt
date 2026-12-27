@@ -57,6 +57,8 @@ static OSSL_PROVIDER *fc_base_provider = 0;
 static OSSL_PROVIDER *fc_null_default_provider = 0;
 static int fc_null_fips_was_on = 0;
 static int fc_null_fips_was_off = 0;
+static OSSL_PROVIDER *fc_tls_fips_provider = 0;
+static OSSL_PROVIDER *fc_tls_base_provider = 0;
 #endif
 
 static int fc_fips_mode = 0;
@@ -356,6 +358,9 @@ void FC_crypto_cleanup()
   if(fc_null_fips_was_on) EVP_default_properties_enable_fips(0, 1);
   if(fc_null_fips_was_off) EVP_default_properties_enable_fips(0, 0);
   fc_null_fips_was_on = fc_null_fips_was_off = 0;
+  if(fc_tls_base_provider) OSSL_PROVIDER_unload(fc_tls_base_provider);
+  if(fc_tls_fips_provider) OSSL_PROVIDER_unload(fc_tls_fips_provider);
+  fc_tls_base_provider = fc_tls_fips_provider = 0;
   if(fc_null_default_provider) OSSL_PROVIDER_unload(fc_null_default_provider);
   fc_null_default_provider = 0;
   if(fc_base_provider) OSSL_PROVIDER_unload(fc_base_provider);
@@ -372,6 +377,48 @@ void FC_crypto_cleanup()
 int FC_fips_mode()
 {
   return fc_fips_mode;
+}
+
+int FC_fips_tls_init(gxString &err)
+{
+  err.Clear();
+  if(!fc_fips_mode) return 1;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+  if(fc_tls_fips_provider) return 1;
+  ERR_clear_error();
+#if defined (__WIN32__)
+  if(!getenv("OPENSSL_MODULES")) {
+    gxString mod_dir;
+    if(fc_exe_dir(CP_ACP, mod_dir)) OSSL_PROVIDER_set_default_search_path(0, mod_dir.c_str());
+  }
+  // The fips provider needs fipsmodule.cnf, which the setup's
+  // openssl.cnf next to the programs includes (as in FC_crypto_init())
+  gxString win_exe_dir, win_conf;
+  fc_exe_dir(CP_UTF8, win_exe_dir);
+  if(!getenv("OPENSSL_CONF") && !win_exe_dir.is_null()) {
+    win_conf << clear << win_exe_dir << "\\openssl.cnf";
+    if(fc_file_exists_utf8(win_conf.c_str())) OSSL_LIB_CTX_load_config(0, win_conf.c_str());
+  }
+#endif
+  fc_tls_fips_provider = OSSL_PROVIDER_load(0, "fips");
+  if(!fc_tls_fips_provider) {
+    err << clear << "FIPS mode: the OpenSSL FIPS provider could not be loaded for TLS";
+    fc_add_openssl_errors(err);
+    return 0;
+  }
+  fc_tls_base_provider = OSSL_PROVIDER_load(0, "base");
+  if(!fc_tls_base_provider) {
+    err << clear << "FIPS mode: the OpenSSL base provider could not be loaded for TLS";
+    OSSL_PROVIDER_unload(fc_tls_fips_provider);
+    fc_tls_fips_provider = 0;
+    return 0;
+  }
+  if(!EVP_default_properties_is_fips_enabled(0) && !EVP_default_properties_enable_fips(0, 1)) {
+    err << clear << "FIPS mode: cannot set the fips=yes default property for TLS";
+    return 0;
+  }
+#endif
+  return 1;
 }
 
 gxString FC_crypto_status()

@@ -19,6 +19,13 @@ FCFILE_DEP = $(APPINC_PATH)fcfile.h $(APPINC_PATH)fcfips.h $(APPINC_PATH)aesdb.h
 
 FCKEYMGMT_DEP = $(APPINC_PATH)fckeymgmt.h $(APPINC_PATH)fcfile.h $(APPINC_PATH)aesdb.h
 
+# 12/27/2026: drkms (DataReel key server) client for KMS key slots
+DRKMS_PATH = ../../3plibs/drkms/
+
+DRKMS_DEP = $(DRKMS_PATH)drkms_proto.h $(DRKMS_PATH)drkms_codec.h $(DRKMS_PATH)drkms_msg.h
+
+FCKMS_DEP = $(APPINC_PATH)fckms.h $(APPINC_PATH)fcfips.h $(DRKMS_DEP)
+
 GLOBALS_DEP = $(APPINC_PATH)globals.h $(APPINC_PATH)aesdb.h $(APPINC_PATH)rsadb.h $(APPINC_PATH)smart_card.h
 
 C_CONFIG_DEP = $(APPINC_PATH)c_config.h $(APPINC_PATH)globals.h $(APPINC_PATH)c_thread.h \
@@ -28,7 +35,7 @@ C_THREAD_DEP = $(APPINC_PATH)c_thread.h $(APPINC_PATH)globals.h \
 	$(APPINC_PATH)c_config.h $(APPINC_PATH)aesdb.h $(APPINC_PATH)cryptdb.h \
 	$(APPINC_PATH)rsadb.h $(APPINC_PATH)smart_card.h
 
-PROJECT_DEP = ../fcrypt.h $(APPINC_PATH)fcfips.h $(APPINC_PATH)fcfile.h $(APPINC_PATH)fckeymgmt.h \
+PROJECT_DEP = ../fcrypt.h $(APPINC_PATH)fcfips.h $(APPINC_PATH)fcfile.h $(APPINC_PATH)fckeymgmt.h $(APPINC_PATH)fckms.h \
 	    $(APPINC_PATH)c_thread.h $(APPINC_PATH)globals.h \
 	    $(APPINC_PATH)c_config.h $(APPINC_PATH)aesdb.h $(APPINC_PATH)cryptdb.h \
 	    $(APPINC_PATH)rsadb.h $(APPINC_PATH)smart_card.h
@@ -54,6 +61,15 @@ fcfile$(OBJ_EXT):	$(APPSRC_PATH)fcfile.cpp $(FCFILE_DEP)
 
 fckeymgmt$(OBJ_EXT):	$(APPSRC_PATH)fckeymgmt.cpp $(FCKEYMGMT_DEP)
 	$(CPP) $(COMPILE_ONLY) $(COMPILE_FLAGS) $(APPSRC_PATH)fckeymgmt.cpp
+
+fckms$(OBJ_EXT):	$(APPSRC_PATH)fckms.cpp $(FCKMS_DEP)
+	$(CPP) $(COMPILE_ONLY) $(COMPILE_FLAGS) $(APPSRC_PATH)fckms.cpp
+
+drkms_codec$(OBJ_EXT):	$(DRKMS_PATH)drkms_codec.cpp $(DRKMS_DEP)
+	$(CPP) $(COMPILE_ONLY) $(COMPILE_FLAGS) $(DRKMS_PATH)drkms_codec.cpp
+
+drkms_msg$(OBJ_EXT):	$(DRKMS_PATH)drkms_msg.cpp $(DRKMS_DEP)
+	$(CPP) $(COMPILE_ONLY) $(COMPILE_FLAGS) $(DRKMS_PATH)drkms_msg.cpp
 
 globals$(OBJ_EXT):	$(APPSRC_PATH)globals.cpp $(GLOBALS_DEP)
 	$(CPP) $(COMPILE_ONLY) $(COMPILE_FLAGS) $(APPSRC_PATH)globals.cpp
@@ -106,7 +122,9 @@ GLIB_DATABASE_EX_OBJECTS = btstack$(OBJ_EXT) \
 	dbugmgr$(OBJ_EXT)
 
 # Core socket library components
-GLIB_SOCKET_CORE_OBJECTS = gxsocket$(OBJ_EXT)
+# 12/27/2026: gxssl for the drkms client (TLS 1.3, fckms.cpp)
+GLIB_SOCKET_CORE_OBJECTS = gxsocket$(OBJ_EXT) \
+	gxssl$(OBJ_EXT)
 
 # Extra socket library components
 GLIB_SOCKET_EX_OBJECTS = gxshttp$(OBJ_EXT) \
@@ -196,6 +214,9 @@ OBJECTS = $(PROJECT)$(OBJ_EXT) \
 	fcfips$(OBJ_EXT) \
 	fcfile$(OBJ_EXT) \
 	fckeymgmt$(OBJ_EXT) \
+	fckms$(OBJ_EXT) \
+	drkms_codec$(OBJ_EXT) \
+	drkms_msg$(OBJ_EXT) \
 	c_config$(OBJ_EXT) \
 	c_thread$(OBJ_EXT)
 # ===============================================================

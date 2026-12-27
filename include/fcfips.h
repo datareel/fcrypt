@@ -75,6 +75,13 @@ void FC_crypto_cleanup();
 // True when FC_crypto_init() turned FIPS mode on
 int FC_fips_mode();
 
+// 12/27/2026: FIPS mode for TLS (the drkms client, fckms.cpp). OpenSSL
+// TLS uses the default library context, where FC_crypto_init() sets
+// fips=yes but loads no provider. This loads the fips and base
+// providers there once. Returns 1 if successful, or if not in FIPS mode
+// or on the RHEL 8 system OpenSSL 1.1.1 build.
+int FC_fips_tls_init(gxString &err);
+
 // True if the environment asks for FIPS mode (FCRYPT_FIPS=1). Since
 // 12/18/2026 the host's FIPS mode does not count, see FC_host_fips_on().
 int FC_system_fips_requested();
