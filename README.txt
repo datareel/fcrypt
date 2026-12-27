@@ -1,6 +1,6 @@
 File encryption and decryption utility
 
-Release 2026.111
+Release 2026.112
 
 Supports Windows 11, Windows Server 2022 and Windows Server 2025
 (64-bit by default; 32-bit builds for legacy systems)
@@ -44,7 +44,31 @@ FEATURES:
 	DataReel 6.4.1 (2026.109)
 	Quantum-resistant users, RSA or smart card + ML-KEM-1024 (2026.110)
 	FIPS mode is opt-in, Windows FIPS provider next to the programs (2026.111)
+	KMS key slots: open files through the drkms key server (2026.112)
 	
+RELEASE 2026.112: KMS KEY SLOTS (DRKMS KEY SERVER)
+---------------------------------------------------
+* KMS key slots (KMS KEY SLOTS below): a file can hold key slots named
+  kms:<kek>, one per key-encryption key of the DataReel drkms key
+  server, and a server opens the file with fdecrypt --kms and its own
+  client certificate, with no password on its disk. fcrypt
+  --add-kms-user=<kek> adds one, --remove-user=kms:<kek> removes it,
+  --list-users shows the KEK, KEK version and cluster, and a rekey input
+  keeps (kms:<kek>=yes) or drops (drop-kms:<kek>=yes) it.
+* Break glass: a KMS slot is added only to a file opened with its
+  password or key file, and is never the only way in; a rekey that keeps
+  one refuses drop-password=yes.
+* New exit code 8: no key server node could answer. A key server that
+  refuses exits 2. Neither is a guess at the file.
+* The drkms client and wire format code (3plibs/drkms, LGPL) is built
+  into fcrypt and fdecrypt; Windows builds link ws2_32.lib.
+* Upgrade every computer that rekeys a file with a KMS slot first:
+  2026.110 and 2026.111 --rekey drop the slot without asking, and
+  2026.106 to 2026.109 refuse the rekey.
+* The file format is unchanged (2026102): 2026.102 to 2026.112 decrypt
+  each other's files with a password, key file or RSA or smart card
+  user. Releases before 2026.112 do not list a KMS slot.
+
 RELEASE 2026.111: FIPS MODE IS OPT-IN
 -------------------------------------
 * FIPS mode is opt-in on every platform: it is on only with --fips or
@@ -364,7 +388,7 @@ $ printf 'rsa:alice=%s\n' $HOME/keys/alice.pub | ./fcrypt --password-file=$HOME/
 
 KMS KEY SLOTS (DRKMS KEY SERVER)
 --------------------------------
-12/27/2026, in development (not in a release yet). A KMS slot lets a
+Since 2026.112 (12/27/2026). A KMS slot lets a
 server open a file with no password on its disk: the drkms key server
 (the DataReel key server) unwraps the file key for a client certificate
 its policy allows. The slot is key slot type 7, named kms:<kek>, and
