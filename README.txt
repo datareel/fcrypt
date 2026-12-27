@@ -7,7 +7,7 @@ Supports Windows 11, Windows Server 2022 and Windows Server 2025
 Supports Red Hat Enterprise Linux 8, 9, and 10 (RHEL 10 is the default
 Linux build). RHEL 6 and 7 are no longer supported.
 
-Built with the DataReel C++ library version 6.4.1, included under the
+Built with the DataReel C++ library version 6.4.4, included under the
 3plibs/datareel directory.
 
 This source code is used to build the fcrypt and fdecrypt utilities
@@ -45,6 +45,7 @@ FEATURES:
 	Quantum-resistant users, RSA or smart card + ML-KEM-1024 (2026.110)
 	FIPS mode is opt-in, Windows FIPS provider next to the programs (2026.111)
 	KMS key slots: open files through the drkms key server (2026.112)
+	DataReel 6.4.4: Windows OpenSSL build fix (2026.112)
 	
 RELEASE 2026.112: KMS KEY SLOTS (DRKMS KEY SERVER)
 ---------------------------------------------------
@@ -68,6 +69,13 @@ RELEASE 2026.112: KMS KEY SLOTS (DRKMS KEY SERVER)
 * The file format is unchanged (2026102): 2026.102 to 2026.112 decrypt
   each other's files with a password, key file or RSA or smart card
   user. Releases before 2026.112 do not list a KMS slot.
+* The bundled DataReel library is updated from 6.4.1 to 6.4.4
+  (RELEASE_NOTES_6.4.4.txt in 3plibs/datareel). 6.4.4 fixes gxssl.cpp,
+  which did not compile on Windows with OpenSSL (no inet_pton() with
+  winsock.h), and so the drkms client's TLS on Windows. 6.4.2 and 6.4.3
+  add the LGPL version 3 notices to every source file and a C++20 fix
+  for UString input; the file formats and every other API fcrypt uses
+  are unchanged.
 
 RELEASE 2026.111: FIPS MODE IS OPT-IN
 -------------------------------------

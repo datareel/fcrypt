@@ -1,4 +1,4 @@
-DataReel 6.4.1 Readme File
+DataReel 6.4.4 Readme File
 DataReel Copyright (c) 2001-2026 DataReel Software Development
 
 https://datareel.com
@@ -157,9 +157,9 @@ The DataReel open source library is copyrighted by DataReel Software
 Development, Copyright (C) 2001-2026, all rights reserved. DataReel
 open source is available to non-profit, commercial, individual, and
 academic developers. The open-source archive is distributed under the
-GNU Lesser General Public License (LGPL) with provisions for use in
-commercial and non-commercial applications under the terms of the
-LGPL.
+GNU Lesser General Public License (LGPL), version 3 or any later
+version, with provisions for use in commercial and non-commercial
+applications under the terms of the LGPL. See the LICENSE file.
 
 Under the terms of the LGPL you can use the open source code in
 commercial applications as a static or dynamically linked
@@ -232,6 +232,7 @@ DataReel Directory Structure
     examples_database - Database example programs
     examples_threads - Thread example programs
     examples_socket - Socket example programs
+    examples_modern - C++11/17/20 equivalents of every example program
     include - DataReel include files
     lib - Empty directory used to install library files
     src - DataReel source code files
@@ -249,10 +250,52 @@ directories.
 This HTML documentation set include many more example programs that
 can by used as templates to build applications. 
 
+C++ TRANSITION GUIDE (11/30/2026): docs/cpp_transition/index.html shows
+how to move DataReel 6.x code to the C++11, C++17 and C++20 standard
+library, with every example program side by side with a modern
+equivalent in examples_modern (see examples_modern/README.txt). It is
+documentation and examples only, with no library feature changes.
+
 DOCUMENTATION
 -------------
 All documentation is included in the docs sub directory in an HTML
 format, viewable in any Web browser. 
+
+Security and the database port (11/18/2026): docs/security_white_paper.html
+is the security design of DataReel 6.4, and
+docs/gxstream_replication_white_paper.html explains gxStream, gxDatagram
+and replication on the IANA-registered port 2073 (gxs-data-port).
+docs/rfc/draft-gaer-datareel-gxstream-00.txt is the protocol's
+specification, an Internet-Draft for the Independent Submission stream
+that covers DataReel 7.4 and the 6.x legacy transports.
+
+VERSION 6.4.4
+-------------
+DataReel 6.4.4, 12/27/2026, is a bug-fix release of 6.4.3: the gxSSL
+class builds on Windows with OpenSSL again (src/gxssl.cpp used
+inet_pton(), which winsock.h does not have). See
+RELEASE_NOTES_6.4.4.txt. The shared library is built as
+libdatareel.so.6.4.4.
+
+VERSION 6.4.3
+-------------
+DataReel 6.4.3, 11/30/2026, is a bug-fix release of 6.4.2: the library
+builds with C++20 (UString stream input no longer uses the
+operator>>(istream &, char *) C++20 removed), and the C++ transition
+guide (docs/cpp_transition) shows every example program side by side
+with a modern C++11, C++17 or C++20 equivalent in examples_modern. See
+RELEASE_NOTES_6.4.3.txt. The shared library is built as
+libdatareel.so.6.4.3.
+
+VERSION 6.4.2
+-------------
+DataReel 6.4.2, 11/20/2026, is a maintenance release of 6.4.1: LGPL 3 license
+headers, the security and gxStream/replication white papers, the port
+2073 protocol draft, and the AI-assisted development files (AGENTS.md,
+CLAUDE.md, GEMINI.md). No library code changed. See
+RELEASE_NOTES_6.4.2.txt. The shared library is built as
+libdatareel.so.6.4.2. RELEASE_NOTES.txt has the notes of every 6.x
+release in one file, newest first.
 
 VERSION 6.4.1
 -------------

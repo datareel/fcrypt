@@ -6,7 +6,7 @@
 // Compiler Used: MSVC, BCC32, GCC, HPUX aCC, SOLARIS CC
 // Produced By: DataReel Software Development Team
 // File Creation Date: 11/29/1996
-// Date Last Modified: 10/31/2026
+// Date Last Modified: 11/30/2026
 // Copyright (c) 2001-2026 DataReel Software Development
 // ----------------------------------------------------------- // 
 // ------------- Program Description and Details ------------- // 
@@ -15,7 +15,7 @@
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Lesser General Public
 License as published by the Free Software Foundation; either
-version 2.1 of the License, or (at your option) any later version.
+version 3 of the License, or (at your option) any later version.
  
 This library is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -23,9 +23,8 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 Lesser General Public License for more details.
 
 You should have received a copy of the GNU Lesser General Public
-License along with this library; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  
-USA
+License along with this library. If not, see
+<https://www.gnu.org/licenses/>.
 
 The user defined string classes are used to construct and manipulate 
 null-terminated, resizable ASCII and Unicode character strings. The 
@@ -2976,35 +2975,33 @@ GXDLCODE_API GXSTD::ostream &operator<<(GXSTD::ostream &os, const UStringw &s)
 
 GXDLCODE_API GXSTD::istream &operator>>(GXSTD::istream &os, UString &s)
 {
+  // 11/30/2026: C++20 (P0487) removed operator>>(istream&, char*);
+  // only the array form remains, so the input goes into an array of
+  // the same size. setw() still limits the read to ibuf_size-1
+  // characters plus the null, in C++17 and C++20.
   const int ibuf_size = 255;
-  char *nsptr = new char[ibuf_size];
-  if(!nsptr) {
-    s.SetString((const char *)"\0", 1);
-    return os;
-  }
+  char nsbuf[ibuf_size];
   // 10/24/2026: Nothing is stored when the read fails, for example at
   // the end of the input, so the buffer was read without a null.
-  nsptr[0] = 0;
-  os >> GXSTD::setw(ibuf_size) >> nsptr;
-  s.SetString(nsptr, gxstrlen(nsptr));
-  delete[] nsptr;
+  nsbuf[0] = 0;
+  os >> GXSTD::setw(ibuf_size) >> nsbuf;
+  s.SetString(nsbuf, gxstrlen(nsbuf));
   return os;
 }
 
 GXDLCODE_API GXSTD::istream &operator>>(GXSTD::istream &os, UStringw &s)
 {
+  // 11/30/2026: C++20 (P0487) removed operator>>(istream&, char*);
+  // only the array form remains, so the input goes into an array of
+  // the same size. setw() still limits the read to ibuf_size-1
+  // characters plus the null, in C++17 and C++20.
   const int ibuf_size = 255;
-  char *nsptr = new char[ibuf_size];
-  if(!nsptr) {
-    s.SetString((const char *)"\0", 1);
-    return os;
-  }
+  char nsbuf[ibuf_size];
   // 10/24/2026: Nothing is stored when the read fails, for example at
   // the end of the input, so the buffer was read without a null.
-  nsptr[0] = 0;
-  os >> GXSTD::setw(ibuf_size) >> nsptr;
-  s.SetString(nsptr, gxstrlen(nsptr));
-  delete[] nsptr;
+  nsbuf[0] = 0;
+  os >> GXSTD::setw(ibuf_size) >> nsbuf;
+  s.SetString(nsbuf, gxstrlen(nsbuf));
   return os;
 }
 #endif // __USE_CPP_IOSTREAM__

@@ -15,7 +15,7 @@
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Lesser General Public
 License as published by the Free Software Foundation; either
-version 2.1 of the License, or (at your option) any later version.
+version 3 of the License, or (at your option) any later version.
 
 This library is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -23,15 +23,14 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 Lesser General Public License for more details.
 
 You should have received a copy of the GNU Lesser General Public
-License along with this library; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307
-USA
+License along with this library. If not, see
+<https://www.gnu.org/licenses/>.
 
 Internet Message Access Protocol (IMAP) client class used by
 applications that read and manage email on an IMAP server, the IMAP
 counterpart of gxsPOP3Client. Written to RFC 3501 (IMAP4rev1) and RFC
-2595 (STARTTLS). Based on the IMAP client written by Douglas Gaer in
-2007 to automate the receipt of email messages.
+2595 (STARTTLS). Based on work from the 2007 IMAP client written to
+automate the receipt of email messages.
 
 Connections are made with TLS from the start (IMAPS, port 993) or in
 plain text (port 143) followed by StartTLS(). TLS needs a library built

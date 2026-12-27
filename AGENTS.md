@@ -192,7 +192,7 @@ answer (2026.112, `--kms` and `--add-kms-user`).
 | --- | --- |
 | `console/` | `fcrypt.cpp`, `fdecrypt.cpp`, `fmigrate.cpp`; `console/linux` (makefiles and the test scripts), `console/msvc` (nmake), `console/scripts` (`smartcard_list.sh` and helper scripts) |
 | `src/`, `include/` | the shared code: the file format (`cryptdb`), AES and key wrapping (`aesdb`), FIPS mode (`fcfips`), key management and the access log (`fckeymgmt`), RSA (`rsadb`), smart cards (`smart_card`) |
-| `3plibs/datareel` | the bundled DataReel C++ library 6.4.1; the build compiles these sources directly |
+| `3plibs/datareel` | the bundled DataReel C++ library 6.4.4; the build compiles these sources directly |
 | `aesdb_examples/`, `openssl_examples/` | example programs used to develop the utilities |
 | `README*.txt` | release notes, Windows OpenSSL and Visual Studio setup |
 
