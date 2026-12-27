@@ -94,7 +94,7 @@ task:
    changes a computer or an encrypted file (`fcrypt` on a file,
    `fcrypt -r` (removes the source), `fdecrypt -r`, `-o` (overwrite),
    `--add-rsa-key`, `--add-smartcard-cert`, `--add-smartcard-cert-file`,
-   `--remove-user`, `--rekey`, `fmigrate` in place), print the command
+   `--add-kms-user`, `--remove-user`, `--rekey`, `fmigrate` in place), print the command
    and the computer. In advisory mode the person runs it; otherwise wait
    for an explicit yes for that one command (section 0).
 3. **Back up before changing.** Before any change to an encrypted file,
@@ -215,7 +215,9 @@ Tests (Linux, after the build, in `console/linux`): `run_build_tests.sh`,
 `run_compat_tests.sh <old_build>`, `run_migrate_tests.sh <old_build> ...`,
 `run_smartcard_list_tests.sh`, `run_smartcard_tests.sh` (only with a
 SoftHSM2 token, rule 7) and, from 2026.110, `run_pq_tests.sh
-[old_build ...]` for the hybrid users. They make their own test files and keys under
+[old_build ...]` for the hybrid users, and `run_kms_tests.sh [old_build ...]`
+for KMS key slots (it builds drkms from `~/git/drkms` and starts a local
+test pair). They make their own test files and keys under
 `~/tmp` and never use any other file. `FCRYPT_FIPS=1` runs them in FIPS
 mode.
 

@@ -348,6 +348,9 @@ starting with # are skipped. In values \n is a newline, \t a tab and
                                    (--smartcard-cert-id, --smartcard-slot), no PIN
   drop-rsa:<user>=yes              Remove the RSA slot of <user>
   drop-smartcard:<user>=yes        Remove the smart card slot of <user>
+  kms:<kek>=yes                    Keep the KMS slot kms:<kek>: the key server
+                                   wraps the new file key for the new file ID
+  drop-kms:<kek>=yes               Remove the KMS slot kms:<kek>
 
 --rekey-new-password-file=file (a new file, mode 600) or
 --rekey-new-password-fd=n makes a random password (64 hex digits) for
@@ -358,6 +361,70 @@ Example, remove bob and rotate the key:
 
 $ ./fcrypt --password-file=$HOME/.keys/pw --remove-user=bob secret.enc
 $ printf 'rsa:alice=%s\n' $HOME/keys/alice.pub | ./fcrypt --password-file=$HOME/.keys/pw --rekey secret.enc
+
+KMS KEY SLOTS (DRKMS KEY SERVER)
+--------------------------------
+12/27/2026, in development (not in a release yet). A KMS slot lets a
+server open a file with no password on its disk: the drkms key server
+(the DataReel key server) unwraps the file key for a client certificate
+its policy allows. The slot is key slot type 7, named kms:<kek>, and
+holds a drkms wrapped blob ("DRKW", at most 1024 bytes) of the file key
+under the key server's KEK <kek>. The key server never sees the file.
+
+  fcrypt --password-file=pw --add-kms-user=prod/app secret.enc
+  fdecrypt --kms --non-interactive --stdout secret.enc | consumer
+  fdecrypt --kms=prod/app ...           only the slot kms:prod/app
+  fdecrypt --list-users secret.enc      KEK, KEK version and cluster ID,
+                                        read from the slot, no server call
+  fcrypt --password-file=pw --remove-user=kms:prod/app secret.enc
+  rekey input: kms:prod/app=yes or drop-kms:prod/app=yes
+
+Every blob is bound to its file and slot by the context
+
+  fcrypt/2026102 file=<file ID, 32 hex digits> slot=kms:<kek>
+
+which fdecrypt checks against the file before it asks a server, so a
+slot copied into another file is refused without a server call, and a
+key server policy can allow fcrypt contexts only (context fcrypt/2026102
+file=). A rekey gives the file a new ID, and the key server wraps the
+new file key with the new context.
+
+Break glass: a KMS slot is never the only way into a file. --add-kms-user
+opens the file with the password or --key (so the file has a password
+slot), a rekey that keeps a KMS slot refuses drop-password=yes, and a
+KMS slot never counts as a user for the "last key slot" checks of
+--remove-user and --rekey. When no key server node answers, the
+password still opens the file.
+
+The client reads the drkms client config, the same file as drkms-get:
+/etc/drkms/client.conf (%ProgramData%\drkms\client.conf on Windows), or
+--kms-config=file:
+
+  nodes    host:port,host:port   failover order (required)
+  ca       the drkms CA file      (default /etc/drkms/ca.crt)
+  cert     this computer's client certificate (required)
+  key      its key (required; refused if group or others can read it)
+  timeout  seconds per node, 1 to 300 (default 10)
+  pin      host:port SHA256-FINGERPRINT   (optional, repeatable)
+  fips     on or off (default off; on needs --fips or FCRYPT_FIPS=1)
+
+The connection is mutual TLS 1.3 with the node's host name or IP address
+checked against its certificate. fcrypt moves to the next node after a
+refused or timed-out connection, a TLS or pin failure, or status 4
+(sealed), 10 (internal error) or 11 (busy); any other refusal (policy,
+not enrolled, KEK not found or disabled, rate limit) stops at once and
+exits 2. Exit 8 means no node could answer. In FIPS mode the TLS
+connection uses only the OpenSSL FIPS provider.
+
+Upgrade every computer that rekeys first: fcrypt 2026.110 and 2026.111
+--rekey drop a KMS slot without asking (2026.106 to 2026.109 refuse the
+rekey), and older releases do not list it. Releases 2026.102 to 2026.111
+keep the slot when they add or remove an RSA or smart card user, and
+still open the file with the password, key file or an RSA or smart card
+user. console/linux/run_kms_tests.sh tests all of this against a local
+drkms pair it starts itself.
+
+The drkms wire format code is in 3plibs/drkms (see README.txt there).
 
 ACCESS LOG
 ----------
@@ -393,7 +460,8 @@ AUTOMATION AND PRODUCTION USE
   --list-users) goes to stdout.
 * Exit codes: 0 ok, 1 usage or other error, 2 the credential did not
   open the file, 3 file or user not found, 4 locked by another writer,
-  5 --check-version found a v1 file, 7 read or write error.
+  5 --check-version found a v1 file, 7 read or write error, 8 no KMS
+  key server node could answer (KMS KEY SLOTS below).
 
 Secrets never belong in argv, shell history or temp files. Read them
 from a file only you can read, or a pipe:
