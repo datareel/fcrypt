@@ -54,8 +54,9 @@ Fixed header, 128 bytes, not encrypted:
 Key slot area, key slot area length bytes, not encrypted. Each slot:
   type (1 = password or key file, 2 = RSA key, 3 = smart card;
         since 2026.110: 4 = RSA key + ML-KEM-1024, 5 = smart card +
-        ML-KEM-1024, 6 = hybrid part, see MakeHybridSlots())  4
-  slot length, including these 12 bytes   4
+        ML-KEM-1024, 6 = hybrid part, see MakeHybridSlots();
+        12/27/2026: 7 = drkms key server, see fckms.h)  4
+  slot length, including these 16 bytes   4
   user name length                         4
   user name
   wrapped file key length                  4
@@ -138,7 +139,15 @@ enum { // Key slot types
   // an RSA-only user.
   FC_SLOT_RSA_HYBRID = 4,       // RSA key + ML-KEM-1024 key
   FC_SLOT_SMARTCARD_HYBRID = 5, // Smart card cert + ML-KEM-1024 key
-  FC_SLOT_HYBRID_PART = 6       // Part of a hybrid user's ciphertexts
+  FC_SLOT_HYBRID_PART = 6,      // Part of a hybrid user's ciphertexts
+  // 12/27/2026: drkms key server slot, see fckms.h. The user name is
+  // "kms:<kek>" and the wrapped key is a drkms DRKW blob (at most 1024
+  // bytes) of the file key. Never counted as a way into the file for the
+  // last-slot checks (FC_slot_is_user() is 0): a file with a KMS slot
+  // always keeps a password, key file, RSA or smart card user. Releases
+  // before this one keep the slot as unknown, except a rekey by 2026.110
+  // or 2026.111, which drops it.
+  FC_SLOT_KMS = 7
 };
 
 enum { // File formats found by FC_file_format()
@@ -306,6 +315,9 @@ public: // 10/27/2026: Key management. The file is rewritten to a temp
   // to the same data before it replaces the original.
   int BeginRekey();
   const unsigned char *NewFileKey() const { return rekey_started ? new_file_key : 0; }
+  // 12/27/2026: The new file's ID, made by BeginRekey() so a KMS slot can
+  // bind its context to it before FinishRekey()
+  const unsigned char *NewFileID() const { return rekey_started ? new_file_id : 0; }
   int AddRekeySlot(unsigned type, const char *username, const unsigned char *wrapped, unsigned wrapped_len);
   int AddRekeySlots(gxList<FCKeySlot> &new_slots); // Hybrid users
   int FinishRekey(const MemoryBuffer *new_secret, int keep_backup, gxString &backup_file, int dry_run = 0);
@@ -378,6 +390,8 @@ private: // 10/27/2026: Key management
   unsigned long long rekey_time;
   int rekey_started;
   unsigned char new_file_key[FC_KEY_LEN];
+  unsigned char new_file_id[FC_FILE_ID_LEN];
+  const unsigned char *preset_file_id; // Set by FinishRekey() for the new file
   gxList<FCKeySlot> rekey_slots;
   int WriteCopy(const char *out_name, gxString &e); // New header, same records
   int VerifyCopy(const char *fname, const unsigned char key[FC_KEY_LEN], MemoryBuffer *digest, gxString &e);

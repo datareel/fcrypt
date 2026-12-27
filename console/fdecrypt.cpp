@@ -41,6 +41,7 @@ using namespace std; // Use unqualified names for Standard C++ library
 
 #include "fcrypt.h"
 #include "fckeymgmt.h"
+#include "fckms.h"
 #include "gxlist.h"
 #include "gxs_b64.h"
 
@@ -95,6 +96,13 @@ int verify_access_log = 0;
 int non_interactive = 0; // 10/27/2026: Automation
 int json_output = 0;
 int auth_failed = 0;
+// 12/27/2026: KMS (drkms key server) slots, see fckms.h
+int use_kms = 0;           // --kms or --kms=<kek>
+gxString kms_kek;          // Only the slot kms:<kek>
+gxString kms_config_file;  // --kms-config=file
+gxString kms_used_slot;    // For the access log
+FCKmsConfig kms_config;
+int kms_no_node = 0;
 #ifdef __ENABLE_SMART_CARD__
 SmartCardOB sc;
 gxString smartcard_cert_username;
@@ -179,9 +187,9 @@ void HelpMessage()
   cout << "          --iter=num (Key iterations for old format files, new files store their own)" << "\n" << flush;
   cout << "          --key=aes_key (Use a key file for symmetric file decryption)" << "\n" << flush;
 #ifdef __ENABLE_SMART_CARD__
-  cout << "          --list-users (List the users with RSA key of Smart Card cert access and exit)" << "\n" << flush;
+  cout << "          --list-users (List the users with RSA key, Smart Card cert or KMS access and exit)" << "\n" << flush;
 #else
-  cout << "          --list-users (List the users with RSA key access and exit)" << "\n" << flush;
+  cout << "          --list-users (List the users with RSA key or KMS access and exit)" << "\n" << flush;
 #endif
   cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1; old format files need FIPS mode off; --fips and --no-fips work in any position)" << "\n" << flush;
   cout << "          --no-path (Restore only the file name, without the stored path)" << "\n" << flush;
@@ -199,6 +207,10 @@ void HelpMessage()
   cout << "          --pq-key=file (ML-KEM-1024 private key of a hybrid user, with --rsa-key or --smartcard-cert)" << "\n" << flush;
   cout << "          --pq-key-passphrase-file=file (Read the ML-KEM key passphrase from a file only you can read)" << "\n" << flush;
   cout << "          --pq-key-passphrase-fd=n (Read the ML-KEM key passphrase from open file descriptor n)" << "\n" << flush;
+  cout << "          --kms (Open the file through its KMS slot: the drkms key server unwraps the file key)" << "\n" << flush;
+  cout << "          --kms=<kek> (Use only the KMS slot kms:<kek>)" << "\n" << flush;
+  cout << "          --kms-config=file (drkms client config, default " << FC_kms_default_config().c_str() << ")" << "\n" << flush;
+  cout << "          Exit code 8 with --kms: no KMS node could answer (open the file with the password instead)" << "\n" << flush;
   cout << "          --stdout (Write decrypted output to the console)" << "\n" << flush;
   cout << "          --verbose (Turn on verbose output)" << "\n" << flush;
   cout << "          --version (Display program version number)" << "\n" << flush;
@@ -477,6 +489,24 @@ int ProcessDashDashArg(gxString &arg)
     has_valid_args = 1;
   }
 
+  if(arg == "kms") { // 12/27/2026
+    if(!equal_arg.is_null() && !FC_kms_valid_kek(equal_arg.c_str())) {
+      cerr << "ERROR: --kms=<kek> needs a drkms KEK name (1 to 128 of a-z 0-9 / _ . -)" << "\n" << flush;
+      return 0;
+    }
+    kms_kek = equal_arg;
+    use_kms = 1;
+    has_valid_args = 1;
+  }
+  if(arg == "kms-config") {
+    if(equal_arg.is_null()) {
+      cerr << "ERROR: --kms-config missing file name: --kms-config=/etc/drkms/client.conf" << "\n" << flush;
+      return 0;
+    }
+    kms_config_file = equal_arg;
+    has_valid_args = 1;
+  }
+
   if(arg == "list-rsa-key-users" || arg == "list-users" ) {
     list_users = 1;
     has_valid_args = 1;
@@ -750,6 +780,17 @@ int ListNewFormatUsers(const char *fname)
 	     << FC_slot_type_name(jp->data.type) << "\", \"quantum_resistant\": "
 	     << (FC_slot_is_hybrid(jp->data.type) ? "true" : "false") << "}";
       }
+      else if(jp->data.type == FC_SLOT_KMS) { // 12/27/2026: From the blob header, no server call
+	FCKmsBlobInfo bi;
+	int bok = FC_kms_blob_info((const unsigned char *)jp->data.wrapped.m_buf(), jp->data.wrapped.length(), bi) == FC_KMS_OK;
+	if(n++) cout << ", ";
+	cout << "{\"username\": " << FC_json_string(jp->data.username).c_str() << ", \"access\": \"KMS\", "
+	     << "\"quantum_resistant\": false";
+	if(bok) cout << ", \"kek\": " << FC_json_string(gxString(bi.kek.c_str())).c_str() << ", \"kek_version\": "
+		     << bi.kek_version << ", \"cluster_id\": \"" << bi.cluster_id.c_str() << "\"";
+	else cout << ", \"error\": \"bad KMS blob\"";
+	cout << "}";
+      }
       jp = jp->next;
     }
     cout << "], \"password_slot\": " << (fc.FindSlot(FC_SLOT_SECRET, 0) ? "true" : "false") << "}" << "\n" << flush;
@@ -761,6 +802,15 @@ int ListNewFormatUsers(const char *fname)
       if(n++ == 0) cout << "Encrypted file username inventory " << "\n" << flush;
       cout << "Username: " << list_ptr->data.username.c_str() << " Access: "
 	   << FC_slot_type_name(list_ptr->data.type) << "\n" << flush;
+    }
+    else if(list_ptr->data.type == FC_SLOT_KMS) { // 12/27/2026
+      if(n++ == 0) cout << "Encrypted file username inventory " << "\n" << flush;
+      FCKmsBlobInfo bi;
+      cout << "Username: " << list_ptr->data.username.c_str() << " Access: KMS";
+      if(FC_kms_blob_info((const unsigned char *)list_ptr->data.wrapped.m_buf(), list_ptr->data.wrapped.length(), bi) == FC_KMS_OK)
+	cout << " (KEK " << bi.kek.c_str() << " version " << bi.kek_version << ", cluster " << bi.cluster_id.c_str() << ")";
+      else cout << " (bad KMS blob)";
+      cout << "\n" << flush;
     }
     list_ptr = list_ptr->next;
   }
@@ -812,6 +862,7 @@ int CheckVersions()
 
 const char *AuthName()
 {
+  if(use_kms) return "kms";
   if(use_private_rsa_key) return "rsa-key";
 #ifdef __ENABLE_SMART_CARD__
   if(use_smartcard_cert) return "smartcard";
@@ -822,6 +873,7 @@ const char *AuthName()
 
 gxString AuthSlotName()
 {
+  if(use_kms) return kms_used_slot;
   if(use_private_rsa_key) return rsa_key_username;
 #ifdef __ENABLE_SMART_CARD__
   if(use_smartcard_cert) return smartcard_cert_username;
@@ -942,6 +994,35 @@ int DecryptNewFormatFile(const char *fname)
     }
   }
 #endif
+  else if(use_kms) { // 12/27/2026: Each KMS slot in turn (or only kms:<kek>)
+    int tried = 0, no_node = 0;
+    for(gxListNode<FCKeySlot> *p = fc.slots.GetHead(); !ok && p; p = p->next) {
+      std::string kek;
+      if(p->data.type != FC_SLOT_KMS || !FC_kms_kek_from_slot_name(p->data.username.c_str(), kek)) continue;
+      if(!kms_kek.is_null() && kek != kms_kek.c_str()) continue;
+      tried++;
+      kms_used_slot = p->data.username;
+      unsigned char file_key[FC_KMS_KEY_LEN];
+      std::string kerr, notes;
+      int krv = FC_kms_unwrap(kms_config, (const unsigned char *)p->data.wrapped.m_buf(), p->data.wrapped.length(),
+			     FC_kms_context(fc.FileID(), kek.c_str()), file_key, kerr, notes);
+      if(!notes.empty() && clientcfg->verbose_mode) cerr << notes.c_str() << flush;
+      if(krv == FC_KMS_OK) {
+	ok = fc.UnlockWithFileKey(file_key);
+      }
+      else {
+	if(krv == FC_KMS_NO_NODE) no_node = 1;
+	if(!notes.empty() && !clientcfg->verbose_mode) cerr << notes.c_str() << flush;
+	fc.err << clear << p->data.username << ": " << kerr.c_str();
+      }
+      OPENSSL_cleanse(file_key, sizeof(file_key));
+    }
+    if(!tried) {
+      if(kms_kek.is_null()) fc.err << clear << "The file has no KMS slot";
+      else fc.err << clear << "The file has no KMS slot kms:" << kms_kek;
+    }
+    if(!ok && no_node) kms_no_node = 1;
+  }
   else {
     ok = fc.UnlockWithSecret(aes_file_decrypt_secret);
   }
@@ -1171,7 +1252,25 @@ int main(int argc, char **argv)
     }
   }
 
-  if(use_key_file) {
+  if(use_kms) { // 12/27/2026
+    int others = use_key_file + use_private_rsa_key + use_password;
+#ifdef __ENABLE_SMART_CARD__
+    others += use_smartcard_cert;
+#endif
+    if(others) {
+      cerr << "ERROR: --kms cannot be used with a password, key file, RSA key or smart card" << "\n" << flush;
+      return ExitProgram(FC_EXIT_USAGE);
+    }
+    if(!list_users) {
+      std::string kerr;
+      if(FC_kms_load_config(kms_config_file.c_str(), kms_config, kerr) != FC_KMS_OK) {
+	cerr << "ERROR: " << kerr.c_str() << "\n" << flush;
+	return ExitProgram(FC_EXIT_USAGE);
+      }
+      if(clientcfg->verbose_mode) cerr << "Using the KMS key server for decryption (" << kms_config.file.c_str() << ")" << "\n" << flush;
+    }
+  }
+  else if(use_key_file) {
     if(clientcfg->verbose_mode) cerr << "Using key file for decryption" << "\n" << flush;
     aes_file_decrypt_secret.Clear(1);
     aes_file_decrypt_secret = key;
@@ -1332,7 +1431,15 @@ int main(int argc, char **argv)
     }
     if(fmt == FC_FORMAT_2026102) {
       auth_failed = 0;
-      if(!DecryptNewFormatFile(ptr->data.c_str()) && !err) err = auth_failed ? FC_EXIT_AUTH : 1;
+      kms_no_node = 0;
+      if(!DecryptNewFormatFile(ptr->data.c_str()) && !err) err = kms_no_node ? FC_EXIT_KMS : (auth_failed ? FC_EXIT_AUTH : 1);
+      ptr = ptr->next;
+      continue;
+    }
+
+    if(use_kms) { // 12/27/2026
+      cerr << "ERROR: " << ptr->data.c_str() << " uses the old file format, which has no KMS slots" << "\n" << flush;
+      if(!err) err = 1;
       ptr = ptr->next;
       continue;
     }

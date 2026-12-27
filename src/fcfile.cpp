@@ -339,6 +339,7 @@ const char *FC_slot_type_name(unsigned type)
     case FC_SLOT_RSA_HYBRID: return "RSA key + ML-KEM-1024";
     case FC_SLOT_SMARTCARD_HYBRID: return "Smart Card + ML-KEM-1024";
     case FC_SLOT_HYBRID_PART: return "Hybrid part";
+    case FC_SLOT_KMS: return "KMS";
     default: break;
   }
   return "Unknown";
@@ -629,11 +630,13 @@ FCryptFile::FCryptFile()
   enc_pend_len = 0;
   enc_index = (FAU_t)0;
   preset_key = 0;
+  preset_file_id = 0;
   preset_no_secret = 0;
   key_generation = 0;
   rekey_time = 0;
   rekey_started = 0;
   memset(new_file_key, 0, sizeof(new_file_key));
+  memset(new_file_id, 0, sizeof(new_file_id));
   memset(header, 0, sizeof(header));
   memset(header_mac, 0, sizeof(header_mac));
   memset(salt, 0, sizeof(salt));
@@ -896,7 +899,12 @@ int FCryptFile::BeginEncrypt(const MemoryBuffer &secret, const char *stored_name
   unsigned char kek[FC_KEY_LEN];
   unsigned char wrapped[FC_WRAPPED_KEY_LEN + 16];
   unsigned wrapped_len = 0;
-  int ok = fc_rand(salt, sizeof(salt), 0) && fc_rand(file_id, sizeof(file_id), 0);
+  int ok = fc_rand(salt, sizeof(salt), 0);
+  // 12/27/2026: A rekey sets the new file ID too (KMS slots are bound to it)
+  if(ok) {
+    if(preset_file_id) memmove(file_id, preset_file_id, sizeof(file_id));
+    else ok = fc_rand(file_id, sizeof(file_id), 0);
+  }
   // 10/27/2026: A rekey sets the new file key, see BeginRekey()
   if(ok) {
     if(preset_key) memmove(file_key, preset_key, sizeof(file_key));
@@ -1828,8 +1836,8 @@ int FCryptFile::RemoveSlot(unsigned type, const char *username, int keep_backup,
     err << clear << "The encrypted file is not unlocked";
     return 0;
   }
-  if(FC_slot_base_type(type) == 0) {
-    err << clear << "Only RSA key and smart card users can be removed";
+  if(FC_slot_base_type(type) == 0 && type != FC_SLOT_KMS) {
+    err << clear << "Only RSA key, smart card and KMS users can be removed";
     return 0;
   }
   gxListNode<FCKeySlot> *node = slots.GetHead();
@@ -1838,7 +1846,9 @@ int FCryptFile::RemoveSlot(unsigned type, const char *username, int keep_backup,
     err << clear << "User " << username << " has no " << FC_slot_type_name(type) << " access to " << filename;
     return 0;
   }
-  if(fc_count_slots(slots) <= 1) {
+  // 12/27/2026: A KMS slot never counts as a way in, so removing one
+  // never leaves a file nothing can open
+  if(type != FC_SLOT_KMS && fc_count_slots(slots) <= 1) {
     err << clear << "User " << username << " holds the last key slot of " << filename
 	<< ", removing it would leave a file nothing can open";
     return 0;
@@ -1944,7 +1954,7 @@ int FCryptFile::BeginRekey()
     return 0;
   }
   rekey_slots.ClearList();
-  if(!fc_rand(new_file_key, sizeof(new_file_key), 1)) {
+  if(!fc_rand(new_file_key, sizeof(new_file_key), 1) || !fc_rand(new_file_id, sizeof(new_file_id), 0)) {
     err << clear << "Random number generator failed";
     return 0;
   }
@@ -1958,7 +1968,7 @@ int FCryptFile::AddRekeySlot(unsigned type, const char *username, const unsigned
     err << clear << "The rekey was not started";
     return 0;
   }
-  if((type != FC_SLOT_RSA && type != FC_SLOT_SMARTCARD) || !username || !*username ||
+  if((type != FC_SLOT_RSA && type != FC_SLOT_SMARTCARD && type != FC_SLOT_KMS) || !username || !*username ||
      strlen(username) > FC_MAX_USERNAME_LEN || wrapped_len == 0 || wrapped_len > FC_MAX_WRAPPED_LEN) {
     err << clear << "Bad key slot for the rekey";
     return 0;
@@ -2004,6 +2014,7 @@ int FCryptFile::FinishRekey(const MemoryBuffer *new_secret, int keep_backup, gxS
     nf.slot_area_len = file_slot_area_len;
     nf.overwrite = 1;
     nf.preset_key = new_file_key;
+    nf.preset_file_id = new_file_id;
     nf.preset_no_secret = new_secret ? 0 : 1;
     gxListNode<FCKeySlot> *p = rekey_slots.GetHead();
     while(p) {

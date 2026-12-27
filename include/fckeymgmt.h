@@ -151,6 +151,7 @@ const int FC_EXIT_LOCKED = 4;     // Another program holds the lock (--lock-time
 const int FC_EXIT_V1 = 5;         // --check-version found a v1 file
 const int FC_EXIT_DESTROYED = 6;  // The database was destroyed (self-destruct), or a read-only refusal
 const int FC_EXIT_IO = 7;         // A file cannot be read or written
+const int FC_EXIT_KMS = 8;        // 12/27/2026: No KMS (drkms) node could answer
 
 // ----------------------------------------------------------- //
 // Advisory lock around writes: <file>.lock, flock() on Linux and
@@ -211,7 +212,7 @@ enum { // What happens to the password slot
 struct GXDLCODE_API FCRekeySlot
 {
   FCRekeySlot() { type = 0; drop = 0; hybrid = 0; }
-  unsigned type;      // FC_SLOT_RSA or FC_SLOT_SMARTCARD (fcfile.h)
+  unsigned type;      // FC_SLOT_RSA, FC_SLOT_SMARTCARD or FC_SLOT_KMS (fcfile.h)
   gxString username;
   gxString source;    // Public key or cert file, or "card"
   int drop;
@@ -236,8 +237,9 @@ struct GXDLCODE_API FCRekeyInput
 // Parses rekey input. Returns 0 if successful.
 int FC_parse_rekey_input(gxList<FCNameValue> &list, FCRekeyInput &in, gxString &err);
 
-// Works out the rekey. existing lists the RSA and smart card slots of
-// the file (type and username only). has_password_slot is 1 when the
+// Works out the rekey. existing lists the RSA, smart card and KMS slots
+// of the file (type and username only; a KMS slot's username is its
+// slot name kms:<kek>). A kept KMS slot needs the password slot kept. has_password_slot is 1 when the
 // file has a password slot (an EPDB database always does: the password
 // derives its master key). generate is 1 when a generated password was
 // asked for. On success keep lists the slots to rewrap and pw_action is

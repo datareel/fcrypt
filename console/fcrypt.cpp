@@ -41,6 +41,7 @@ using namespace std; // Use unqualified names for Standard C++ library
 
 #include "fcrypt.h"
 #include "fckeymgmt.h"
+#include "fckms.h"
 
 #ifdef __MSVC_DEBUG__
 #include "leaktest.h"
@@ -129,6 +130,10 @@ int LoadPQPrivateKey();
 int AddHybridUser(FCryptFile &nf, unsigned base_type, const char *username);
 int WrapForRekey(const FCRekeySlot &slot, const unsigned char key[FC_KEY_LEN],
 		 unsigned char *wrapped, unsigned *wrapped_len, gxString &err);
+// 12/27/2026: KMS (drkms key server) slots, see fckms.h
+gxString kms_config_file;  // --kms-config=file, default FC_kms_default_config()
+gxString add_kms_kek;      // --add-kms-user=<kek>
+int AddKmsUser();
 #define NOTE if(!quiet_mode) cerr
 #ifdef __ENABLE_SMART_CARD__
 SmartCardOB sc;
@@ -244,15 +249,16 @@ void HelpMessage()
 #endif // __ENABLE_SMART_CARD__
   cout << "\n" << flush;
   cout << "Key management (2026102 format files):" << "\n" << flush;
-  cout << "          --remove-user=name (Remove the RSA key or smart card access of a user)" << "\n" << flush;
-  cout << "          --remove-user-type=rsa|smartcard (Which access to remove when the user has both)" << "\n" << flush;
+  cout << "          --remove-user=name (Remove the RSA key or smart card access of a user, or kms:<kek> for a KMS slot)" << "\n" << flush;
+  cout << "          --remove-user-type=rsa|smartcard|kms (Which access to remove when the user has both)" << "\n" << flush;
   cout << "                 Removing a user does not revoke a file key the user already recovered, run --rekey after" << "\n" << flush;
   cout << "          --rekey (Give the file a new key and encrypt it again, every RSA and smart card user is rewrapped)" << "\n" << flush;
   cout << "          --rekey-file=file (Read the rekey input from a file only you can read, default stdin)" << "\n" << flush;
   cout << "          --rekey-fd=n (Read the rekey input from open file descriptor n)" << "\n" << flush;
   cout << "                 Rekey input lines: password=, new-password=, drop-password=yes," << "\n" << flush;
   cout << "                 rsa:user=public_key.pem, smartcard:user=cert.pem or smartcard:user=card (no PIN)," << "\n" << flush;
-  cout << "                 drop-rsa:user=yes, drop-smartcard:user=yes. Values use \\n \\t \\\\ escapes, see README.txt" << "\n" << flush;
+  cout << "                 drop-rsa:user=yes, drop-smartcard:user=yes, kms:<kek>=yes (wrapped again by the key server)," << "\n" << flush;
+  cout << "                 drop-kms:<kek>=yes. Values use \\n \\t \\\\ escapes, see README.txt" << "\n" << flush;
   cout << "          --rekey-new-password-file=file (Generate a new password for the password slot and write it to a new file)" << "\n" << flush;
   cout << "          --rekey-new-password-fd=n (Generate a new password and write it to open file descriptor n)" << "\n" << flush;
   cout << "          Authenticate key management with --password, --password-file, --password-fd or --key, or" << "\n" << flush;
@@ -281,6 +287,13 @@ void HelpMessage()
   cout << "          --pq-key-passphrase-fd=n (Read the ML-KEM key passphrase from open file descriptor n)" << "\n" << flush;
   cout << "          --require-pq (Refuse to add or keep an RSA or smart card user without an ML-KEM key)" << "\n" << flush;
   cout << "          Rekey input: rsa:user=public_key.pem,pq=user_pq.pub.pem and smartcard:user=cert.pem,pq=user_pq.pub.pem" << "\n" << flush;
+
+  cout << "KMS (drkms key server) slots (2026102 format files, see README.txt KMS KEY SLOTS):" << "\n" << flush;
+  cout << "          --add-kms-user=<kek> (Add a slot the key server opens with KEK <kek>, slot name kms:<kek>;" << "\n" << flush;
+  cout << "                 needs the password or --key: the password slot stays as the way in when no node answers)" << "\n" << flush;
+  cout << "          --kms-config=file (drkms client config, default " << FC_kms_default_config().c_str() << ")" << "\n" << flush;
+  cout << "          --remove-user=kms:<kek> (Remove a KMS slot)" << "\n" << flush;
+  cout << "          Exit code 8: no KMS node could answer" << "\n" << flush;
 
   cout << "\n"; // End of list
 }
@@ -571,6 +584,23 @@ int ProcessDashDashArg(gxString &arg)
     require_pq = 1;
     has_valid_args = 1;
   }
+  // 12/27/2026: KMS slots
+  if(arg == "kms-config") {
+    if(equal_arg.is_null()) {
+      cerr << "ERROR: --kms-config missing file name: --kms-config=/etc/drkms/client.conf" << "\n" << flush;
+      return 0;
+    }
+    kms_config_file = equal_arg;
+    has_valid_args = 1;
+  }
+  if(arg == "add-kms-user") {
+    if(!FC_kms_valid_kek(equal_arg.c_str())) {
+      cerr << "ERROR: --add-kms-user needs a drkms KEK name (1 to 128 of a-z 0-9 / _ . -): --add-kms-user=prod/app" << "\n" << flush;
+      return 0;
+    }
+    add_kms_kek = equal_arg;
+    has_valid_args = 1;
+  }
 
   // 10/27/2026: Key management
   if(arg == "remove-user") {
@@ -587,8 +617,9 @@ int ProcessDashDashArg(gxString &arg)
     t.ToLower();
     if(t == "rsa") remove_user_type = FC_SLOT_RSA;
     else if(t == "smartcard") remove_user_type = FC_SLOT_SMARTCARD;
+    else if(t == "kms") remove_user_type = FC_SLOT_KMS;
     else {
-      cerr << "ERROR: --remove-user-type must be rsa or smartcard" << "\n" << flush;
+      cerr << "ERROR: --remove-user-type must be rsa, smartcard or kms" << "\n" << flush;
       return 0;
     }
     has_valid_args = 1;
@@ -1155,7 +1186,8 @@ void ListNewFormatUsers(FCryptFile &fc)
   int n = 0;
   gxListNode<FCKeySlot> *list_ptr = fc.slots.GetHead();
   while(list_ptr) {
-    if(list_ptr->data.type != FC_SLOT_SECRET && FC_slot_is_user(list_ptr->data.type)) {
+    if(list_ptr->data.type != FC_SLOT_SECRET &&
+       (FC_slot_is_user(list_ptr->data.type) || list_ptr->data.type == FC_SLOT_KMS)) {
       if(n++) cerr << ", ";
       cerr << list_ptr->data.username.c_str();
     }
@@ -1394,6 +1426,13 @@ int RekeyFile(FCryptFile &nf, const char *fname, FCRekeyInput &in, const unsigne
       has_password_slot = 1;
       continue;
     }
+    if(p->data.type == FC_SLOT_KMS) { // 12/27/2026: KMS slots
+      FCRekeySlot k;
+      k.type = FC_SLOT_KMS;
+      k.username = p->data.username;
+      existing.Add(k);
+      continue;
+    }
     if(!FC_slot_is_user(p->data.type)) continue; // 11/18/2026: Hybrid parts
     FCRekeySlot r;
     r.type = FC_slot_base_type(p->data.type);
@@ -1421,6 +1460,7 @@ int RekeyFile(FCryptFile &nf, const char *fname, FCRekeyInput &in, const unsigne
   // 11/18/2026: A hybrid user stays hybrid, and --require-pq keeps no
   // RSA-only or card-only user
   for(gxListNode<FCRekeySlot> *p = keep.GetHead(); p; p = p->next) {
+    if(p->data.type == FC_SLOT_KMS) continue;
     if(p->data.pq_source.is_null() && (p->data.hybrid || require_pq)) {
       const char *kind = (p->data.type == FC_SLOT_RSA) ? "rsa" : "smartcard";
       cerr << "ERROR: " << (p->data.hybrid ? "User " : "--require-pq: user ") << p->data.username.c_str()
@@ -1471,6 +1511,19 @@ int RekeyFile(FCryptFile &nf, const char *fname, FCRekeyInput &in, const unsigne
     new_secret.Cat(generated.GetSPtr(), generated.length());
   }
 
+  // 12/27/2026: Kept KMS slots are wrapped again by the key server for
+  // the new file key and the new file ID
+  FCKmsConfig kms;
+  int kms_loaded = 0;
+  for(gxListNode<FCRekeySlot> *p = keep.GetHead(); p; p = p->next) {
+    if(p->data.type != FC_SLOT_KMS || kms_loaded) continue;
+    std::string kerr;
+    if(FC_kms_load_config(kms_config_file.c_str(), kms, kerr) != FC_KMS_OK) {
+      cerr << "ERROR: " << kerr.c_str() << ", the file was not changed" << "\n" << flush;
+      return 0;
+    }
+    kms_loaded = 1;
+  }
   if(!nf.BeginRekey()) {
     cerr << "ERROR: " << nf.err.c_str() << "\n" << flush;
     return 0;
@@ -1481,6 +1534,23 @@ int RekeyFile(FCryptFile &nf, const char *fname, FCRekeyInput &in, const unsigne
   for(gxListNode<FCRekeySlot> *p = keep.GetHead(); ok && p; p = p->next) {
     unsigned char wrapped[FC_MAX_WRAPPED_LEN];
     unsigned wrapped_len = 0;
+    if(p->data.type == FC_SLOT_KMS) { // 12/27/2026
+      std::string kek, kerr, notes;
+      std::vector<unsigned char> blob;
+      FC_kms_kek_from_slot_name(p->data.username.c_str(), kek);
+      int krv = FC_kms_wrap(kms, kek.c_str(), FC_kms_context(nf.NewFileID(), kek.c_str()), new_key, blob, kerr, notes);
+      if(!notes.empty()) NOTE << notes.c_str() << flush;
+      if(krv != FC_KMS_OK) {
+	err << clear << kerr.c_str();
+	if(krv == FC_KMS_NO_NODE) SetExit(FC_EXIT_KMS);
+	else if(krv == FC_KMS_REFUSED) SetExit(FC_EXIT_AUTH);
+	ok = 0;
+	continue;
+      }
+      ok = nf.AddRekeySlot(FC_SLOT_KMS, p->data.username.c_str(), &blob[0], (unsigned)blob.size());
+      if(!ok) err = nf.err;
+      continue;
+    }
     if(!p->data.pq_source.is_null()) { // 11/18/2026: Hybrid user
       EVP_PKEY *kem = FC_pq_load_public_key(p->data.pq_source.c_str(), err);
       unsigned char r[FC_HYBRID_SECRET_LEN];
@@ -1532,6 +1602,10 @@ int RekeyFile(FCryptFile &nf, const char *fname, FCRekeyInput &in, const unsigne
   }
   NOTE << "Rekeyed " << fname << ": new file key, every record encrypted again" << "\n" << flush;
   for(gxListNode<FCRekeySlot> *p = keep.GetHead(); p; p = p->next) {
+    if(p->data.type == FC_SLOT_KMS) {
+      cerr << "  kept KMS slot " << p->data.username.c_str() << " (wrapped again by the key server)" << "\n" << flush;
+      continue;
+    }
     cerr << "  kept " << (p->data.type == FC_SLOT_RSA ? "RSA key" : "smart card")
 	 << (p->data.pq_source.is_null() ? "" : " + ML-KEM-1024") << " user " << p->data.username.c_str() << "\n" << flush;
   }
@@ -1707,6 +1781,8 @@ int KeyManagement()
 
     if(remove_user) {
       unsigned type = remove_user_type;
+      // 12/27/2026: --remove-user=kms:<kek> is a KMS slot
+      { std::string k; if(!type && FC_kms_kek_from_slot_name(remove_username.c_str(), k)) type = FC_SLOT_KMS; }
       // 11/18/2026: A hybrid user is removed by --remove-user-type=rsa or
       // smartcard too, with its part slots
       if(type && !nf.FindSlot(type, remove_username.c_str()) &&
@@ -1746,12 +1822,126 @@ int KeyManagement()
       }
     }
     if(rekey && !RekeyFile(nf, fname, in, log_key)) {
-      SetExit(FC_EXIT_USAGE);
+      SetExit(FC_EXIT_USAGE); // Kept when RekeyFile() set a KMS exit code
       errors++;
     }
     OPENSSL_cleanse(log_key, sizeof(log_key));
   }
   in.Wipe();
+  return exit_code ? exit_code : (errors ? 1 : 0);
+}
+
+int AddKmsUser()
+// 12/27/2026: --add-kms-user=<kek>. The file is opened with the password
+// or key file (so it has a password slot, which stays the way in when
+// no key server node answers), the key server wraps the file key under
+// <kek> with the context bound to this file and slot, and the blob is
+// added as slot kms:<kek>. Returns the exit code.
+{
+  if(use_private_rsa_key) {
+    cerr << "ERROR: --add-kms-user opens the file with the password or --key, not --rsa-key" << "\n" << flush;
+    return FC_EXIT_USAGE;
+  }
+#ifdef __ENABLE_SMART_CARD__
+  if(use_smartcard_auth) {
+    cerr << "ERROR: --add-kms-user opens the file with the password or --key, not the smart card" << "\n" << flush;
+    return FC_EXIT_USAGE;
+  }
+#endif
+  FCKmsConfig kms;
+  std::string kerr;
+  if(FC_kms_load_config(kms_config_file.c_str(), kms, kerr) != FC_KMS_OK) {
+    cerr << "ERROR: " << kerr.c_str() << "\n" << flush;
+    return FC_EXIT_USAGE;
+  }
+  if(use_key_file) {
+    aes_file_encrypt_secret.Clear(1);
+    aes_file_encrypt_secret.Cat(key.m_buf(), key.length());
+  }
+  else {
+    if(password.is_null()) {
+      if(non_interactive) {
+	cerr << "ERROR: Give the password with --password-fd or --password-file, or use --key" << "\n" << flush;
+	return FC_EXIT_USAGE;
+      }
+      cerr << "Password: " << flush;
+      if(!consoleGetString(password, 1)) {
+	password.Clear(1);
+	cerr << "\n" << "Invalid entry!" << "\n" << flush;
+	return FC_EXIT_USAGE;
+      }
+      cerr << "\n" << flush;
+    }
+    aes_file_encrypt_secret.Clear(1);
+    aes_file_encrypt_secret.Cat(password.GetSPtr(), password.length());
+  }
+  gxString slot_name = FC_kms_slot_name(add_kms_kek.c_str()).c_str();
+  int errors = 0;
+  for(gxListNode<gxString> *ptr = file_list.GetHead(); ptr; ptr = ptr->next) {
+    const char *fname = ptr->data.c_str();
+    int fmt;
+    if(!CheckLegacyFile(fname, fmt)) {
+      SetExit(fmt == FC_FORMAT_OPEN_ERROR ? FC_EXIT_NOT_FOUND : FC_EXIT_USAGE);
+      errors++;
+      continue;
+    }
+    if(fmt != FC_FORMAT_2026102) {
+      cerr << "ERROR: " << fname << " uses the old file format. --add-kms-user needs the "
+	   << FC_FILE_VERSION << " format, convert it first with fmigrate" << "\n" << flush;
+      SetExit(FC_EXIT_USAGE);
+      errors++;
+      continue;
+    }
+    FCLock lock;
+    if(!LockForAddUser(fname, lock)) {
+      errors++;
+      continue;
+    }
+    FCryptFile nf;
+    if(!nf.LoadHeader(fname) || !nf.UnlockWithSecret(aes_file_encrypt_secret)) {
+      cerr << "ERROR: " << fname << ": " << nf.err.c_str() << "\n" << flush;
+      SetExit(nf.err.Find("Error opening") != -1 ? FC_EXIT_IO : FC_EXIT_AUTH);
+      LogEvent(fname, nf.FileIDHex(), "open", gxString(), 0, "credential did not open the file", 0);
+      errors++;
+      continue;
+    }
+    unsigned char log_key[FC_LOG_KEY_LEN];
+    FC_log_key(nf.FileKey(), FC_KEY_LEN, nf.FileID(), FC_FILE_ID_LEN, log_key);
+    gxString id = nf.FileIDHex();
+    if(nf.FindSlot(FC_SLOT_KMS, slot_name.c_str())) {
+      cerr << "ERROR: " << fname << " already has the KMS slot " << slot_name.c_str() << "\n" << flush;
+      SetExit(FC_EXIT_USAGE);
+      OPENSSL_cleanse(log_key, sizeof(log_key));
+      errors++;
+      continue;
+    }
+    std::string notes;
+    std::vector<unsigned char> blob;
+    int krv = FC_kms_wrap(kms, add_kms_kek.c_str(), FC_kms_context(nf.FileID(), add_kms_kek.c_str()),
+			  nf.FileKey(), blob, kerr, notes);
+    if(!notes.empty()) NOTE << notes.c_str() << flush;
+    if(krv != FC_KMS_OK) {
+      cerr << "ERROR: " << fname << ": " << kerr.c_str() << ", the file was not changed" << "\n" << flush;
+      SetExit(krv == FC_KMS_NO_NODE ? FC_EXIT_KMS : (krv == FC_KMS_REFUSED ? FC_EXIT_AUTH : FC_EXIT_USAGE));
+      LogEvent(fname, id, "add-user", slot_name, 0, "key server did not wrap", log_key);
+      OPENSSL_cleanse(log_key, sizeof(log_key));
+      errors++;
+      continue;
+    }
+    if(!nf.AddWrappedKey(FC_SLOT_KMS, slot_name.c_str(), &blob[0], (unsigned)blob.size())) {
+      cerr << "ERROR: " << fname << ": " << nf.err.c_str() << "\n" << flush;
+      SetExit(FC_EXIT_IO);
+      LogEvent(fname, id, "add-user", slot_name, 0, "not changed", log_key);
+      OPENSSL_cleanse(log_key, sizeof(log_key));
+      errors++;
+      continue;
+    }
+    NOTE << "KMS slot " << slot_name.c_str() << " added to " << fname << "\n" << flush;
+    ReportAddBackup(nf);
+    LogEvent(fname, id, "add-user", slot_name, 1, 0, log_key);
+    OPENSSL_cleanse(log_key, sizeof(log_key));
+    if(clientcfg->verbose_mode) ListNewFormatUsers(nf);
+  }
   return exit_code ? exit_code : (errors ? 1 : 0);
 }
 
@@ -1918,7 +2108,12 @@ int main(int argc, char **argv)
   }
   if(access_log && access_log_file.is_null()) access_log_file = FC_default_log_file(".fcrypt");
   if(!pq_key_file.is_null() && !LoadPQPrivateKey()) return ExitProgram(1); // 11/18/2026
+  if(!add_kms_kek.is_null() && (remove_user || rekey || add_rsa_key)) {
+    cerr << "ERROR: Use --add-kms-user in a run of its own" << "\n" << flush;
+    return ExitProgram(1);
+  }
   if(remove_user || rekey) return ExitProgram(KeyManagement()); // 10/27/2026
+  if(!add_kms_kek.is_null()) return ExitProgram(AddKmsUser()); // 12/27/2026
 
   if(futils_chdir(top_pwd) != 0) {
     cerr << "Encountered fatal fcrypt error" << "\n";

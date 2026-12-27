@@ -644,6 +644,31 @@ int FC_parse_rekey_input(gxList<FCNameValue> &list, FCRekeyInput &in, gxString &
       else if(n.Find("smartcard:") == 0) { slot.type = FC_SLOT_SMARTCARD; user = n.c_str() + 10; }
       else if(n.Find("drop-rsa:") == 0) { slot.type = FC_SLOT_RSA; user = n.c_str() + 9; slot.drop = 1; }
       else if(n.Find("drop-smartcard:") == 0) { slot.type = FC_SLOT_SMARTCARD; user = n.c_str() + 15; slot.drop = 1; }
+      // 12/27/2026: KMS (drkms) slots: kms:<kek>=yes keeps the slot, wrapped
+      // again by the key server for the new file key and file ID;
+      // drop-kms:<kek>=yes drops it. The user name is the slot name kms:<kek>.
+      else if(n.Find("kms:") == 0 || n.Find("drop-kms:") == 0) {
+	slot.type = FC_SLOT_KMS;
+	slot.drop = n.Find("drop-") == 0;
+	gxString kek = n.c_str() + (slot.drop ? 9 : 4);
+	if(kek.is_null()) {
+	  err << clear << "Line " << p->data.line << ": no KEK name after the colon";
+	  return 1;
+	}
+	if(!slot.drop && !fc_yes(p->data.value)) {
+	  err << clear << "Line " << p->data.line << ": give " << n << "=yes to keep the KMS slot, or drop-"
+	      << n << "=yes to drop it";
+	  return 1;
+	}
+	if(slot.drop && !fc_yes(p->data.value)) {
+	  p = p->next;
+	  continue;
+	}
+	slot.username << clear << "kms:" << kek;
+	in.slots.Add(slot);
+	p = p->next;
+	continue;
+      }
       else {
 	err << clear << "Line " << p->data.line << ": unknown rekey input name " << n;
 	return 1;
@@ -704,14 +729,19 @@ int FC_rekey_plan(gxList<FCRekeySlot> &existing, int has_password_slot, int pass
   // Every input line must name a slot of the file
   for(gxListNode<FCRekeySlot> *p = in.slots.GetHead(); p; p = p->next) {
     if(!fc_find_rekey_slot(existing, p->data.type, p->data.username)) {
-      err << clear << "The file has no " << (p->data.type == FC_SLOT_RSA ? "RSA key" : "smart card")
-	  << " slot for user " << p->data.username;
+      err << clear << "The file has no " << (p->data.type == FC_SLOT_RSA ? "RSA key" :
+					     (p->data.type == FC_SLOT_KMS ? "KMS" : "smart card"))
+	  << " slot " << (p->data.type == FC_SLOT_KMS ? "" : "for user ") << p->data.username;
       return -1;
     }
   }
   for(gxListNode<FCRekeySlot> *p = existing.GetHead(); p; p = p->next) {
     FCRekeySlot *s = fc_find_rekey_slot(in.slots, p->data.type, p->data.username);
     const char *kind = (p->data.type == FC_SLOT_RSA) ? "rsa" : "smartcard";
+    if(!s && p->data.type == FC_SLOT_KMS) {
+      missing << "  " << p->data.username << "=yes   (or drop-" << p->data.username << "=yes)\n";
+      continue;
+    }
     if(!s) {
       missing << "  " << kind << ":" << p->data.username << "="
 	      << (p->data.type == FC_SLOT_RSA ? "<public key file>" : "<cert file or card>")
@@ -744,7 +774,19 @@ int FC_rekey_plan(gxList<FCRekeySlot> &existing, int has_password_slot, int pass
 	    << "drop-password=yes, or --rekey-new-password-file / --rekey-new-password-fd for a generated one\n";
   }
   if(!missing.is_null()) return 1;
-  if(pw_action == FC_REKEY_PW_NONE && !keep.GetHead()) {
+  // 12/27/2026: A KMS slot is never the only way in (break glass): a file
+  // that keeps one keeps its password or key file slot too
+  int kms_kept = 0, users_kept = 0;
+  for(gxListNode<FCRekeySlot> *p = keep.GetHead(); p; p = p->next) {
+    if(p->data.type == FC_SLOT_KMS) kms_kept++;
+    else users_kept++;
+  }
+  if(kms_kept && pw_action == FC_REKEY_PW_NONE) {
+    err << clear << "A KMS slot needs a password or key file slot as the way in when the key server "
+	<< "cannot answer: keep the password slot, or drop the KMS slots too (drop-kms:<kek>=yes)";
+    return -1;
+  }
+  if(pw_action == FC_REKEY_PW_NONE && !users_kept) {
     err << clear << "The rekey would leave no password and no RSA or smart card slot, nothing could open the file";
     return -1;
   }
