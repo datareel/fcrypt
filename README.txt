@@ -1,6 +1,6 @@
 File encryption and decryption utility
 
-Release 2026.112
+Release 2026.112 alpha 1 (2026.111 is the stable production release)
 
 Supports Windows 11, Windows Server 2022 and Windows Server 2025
 (64-bit by default; 32-bit builds for legacy systems)
@@ -49,6 +49,12 @@ FEATURES:
 	
 RELEASE 2026.112: KMS KEY SLOTS (DRKMS KEY SERVER)
 ---------------------------------------------------
+2026.112 alpha 1 (12/28/2026) is the alpha release of the next fcrypt
+version, which adds the drkms key server features (KMS key slots), for
+testing with the drkms 2026.112 alpha 1 key server. 2026.111 is the
+stable production release: do not use 2026.112 alpha 1 on files that
+hold real secrets.
+
 * KMS key slots (KMS KEY SLOTS below): a file can hold key slots named
   kms:<kek>, one per key-encryption key of the DataReel drkms key
   server, and a server opens the file with fdecrypt --kms and its own

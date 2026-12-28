@@ -4,14 +4,19 @@ This file is for AI-assisted work on fcrypt, the DataReel file encryption
 utility (`fcrypt`, `fdecrypt` and `fmigrate`): it tells an AI agent
 (Gemini CLI, Claude Code, GitHub Copilot, Codex and others) how to assist
 a site's own administrators and developers to install fcrypt, build it
-from source, upgrade older releases to the current release, 2026.112
-(KMS key slots through the drkms key server; 2026.111: FIPS mode opt-in;
+from source, upgrade older releases to the newest release, 2026.112 alpha 1
+(an alpha, for testing: KMS key slots through the drkms key server; 2026.111, the stable production release: FIPS mode opt-in;
 2026.110: quantum-resistant hybrid users, OpenSSL 3.5 LTS builds), maintain a
 fork, and troubleshoot. The agent assists; it does not replace
 the administrators or DataReel support, and it never acts autonomously
 (section 0). The people review and approve every step, and problems the
 agent cannot solve go to DataReel (section 8.4). `GEMINI.md` and
 `CLAUDE.md` in this folder only import this file.
+
+**fcrypt 2026.112 alpha 1 is the alpha release of the next version, which
+adds the drkms key server features; 2026.111 is the stable production
+release.** Do not help anyone use 2026.112 alpha 1
+on files that hold real secrets, and say so if the person seems to plan it.
 
 The full documentation is `README.txt` (release notes, key management,
 the access log, automation, FIPS mode, smart cards, building) and the
