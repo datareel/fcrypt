@@ -102,6 +102,12 @@ std::string FC_kms_default_config();
 // that the client key has no group or other access. Returns FC_KMS_OK
 // or FC_KMS_USAGE with ERR set.
 int FC_kms_load_config(const char *fname, FCKmsConfig &c, std::string &err);
+// 12/27/2026: The local checks made before any server call (client.conf
+// fips on needs FIPS mode, the FIPS TLS setup). Returns FC_KMS_OK or
+// FC_KMS_USAGE with err set. A caller that opens a file or database
+// calls it before trying the KMS slots, so a settings error exits 1 and
+// is not reported as a refusal (exit 2).
+int FC_kms_check_mode(const FCKmsConfig &c, std::string &err);
 
 // A drkms KEK name: 1 to 128 of a-z 0-9 / _ . -
 int FC_kms_valid_kek(const char *kek);

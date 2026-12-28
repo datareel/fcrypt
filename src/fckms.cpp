@@ -64,6 +64,7 @@ not used because it has no way to read the node certificate for a pin.
 #include <fstream>
 #include <sstream>
 #include <set>
+#include <vector>
 
 #include <openssl/crypto.h>
 #include <openssl/rand.h>
@@ -197,6 +198,41 @@ static int fc_kms_private_key_file(const std::string &fname, std::string &err)
 #endif
 }
 
+#if defined (__WIN32__)
+// 12/27/2026: The ca, cert and key paths in client.conf are UTF-8 when
+// the file was saved as UTF-8 (Notepad's default), but this file, the
+// command line and gxSSL open files with the ANSI code page, as fcrypt
+// does everywhere on Windows. A UTF-8 path is changed to the ANSI code
+// page; a path that is not valid UTF-8 is kept as it is (a file saved
+// in the ANSI code page), and a path the ANSI code page cannot hold is
+// refused with a clear message.
+static int fc_kms_ansi_path(std::string &v, const std::string &where, std::string &err)
+{
+  size_t i;
+  for(i = 0; i < v.size(); i++) if((unsigned char)v[i] >= 0x80) break;
+  if(i == v.size()) return 1;
+  int wlen = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, v.c_str(), -1, 0, 0);
+  if(wlen <= 0) return 1;
+  std::vector<wchar_t> w(wlen);
+  if(MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, v.c_str(), -1, &w[0], wlen) <= 0) return 1;
+  BOOL lossy = FALSE;
+  int alen = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, &w[0], -1, 0, 0, 0, &lossy);
+  if(alen <= 0 || lossy) {
+    err = where + "the path " + v + " has characters this computer's ANSI code page cannot hold: "
+      "put the KMS files in a folder whose name has only those characters";
+    return 0;
+  }
+  std::vector<char> a(alen);
+  lossy = FALSE;
+  if(WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, &w[0], -1, &a[0], alen, 0, &lossy) <= 0 || lossy) {
+    err = where + "cannot use the path " + v;
+    return 0;
+  }
+  v = &a[0];
+  return 1;
+}
+#endif
+
 int FC_kms_load_config(const char *fname, FCKmsConfig &c, std::string &err)
 {
   c = FCKmsConfig();
@@ -212,6 +248,8 @@ int FC_kms_load_config(const char *fname, FCKmsConfig &c, std::string &err)
   std::set<std::string> seen;
   while(std::getline(in, line)) {
     n++;
+    // 12/27/2026: A UTF-8 byte order mark (Notepad, "UTF-8 with BOM")
+    if(n == 1 && line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3);
     while(!line.empty() && (line[line.size() - 1] == '\r' || line[line.size() - 1] == ' ' ||
 			    line[line.size() - 1] == '\t')) line.erase(line.size() - 1);
     size_t s = line.find_first_not_of(" \t");
@@ -234,6 +272,9 @@ int FC_kms_load_config(const char *fname, FCKmsConfig &c, std::string &err)
 	c.nodes.push_back(x);
       }
     }
+#if defined (__WIN32__)
+    else if((k == "ca" || k == "cert" || k == "key") && !fc_kms_ansi_path(v, where, err)) return FC_KMS_USAGE;
+#endif
     else if(k == "ca") c.ca = v;
     else if(k == "cert") c.cert = v;
     else if(k == "key") c.key = v;
@@ -516,7 +557,7 @@ static const char *fc_kms_status_name(uint16_t st)
 static int fc_kms_fips_check(const FCKmsConfig &c, std::string &err)
 {
   if(c.fips && !FC_fips_mode()) {
-    err = c.file + " says fips on: run fcrypt in FIPS mode (--fips or FCRYPT_FIPS=1)";
+    err = c.file + " says fips on: run in FIPS mode (--fips, FCRYPT_FIPS=1 or EPDB_FIPS=1)";
     return 0;
   }
   if(FC_fips_mode()) {
@@ -528,6 +569,11 @@ static int fc_kms_fips_check(const FCKmsConfig &c, std::string &err)
 
 // Sends REQ to each node in turn. Returns FC_KMS_OK with REPLY set, or
 // an error code with ERR set.
+int FC_kms_check_mode(const FCKmsConfig &c, std::string &err)
+{
+  return fc_kms_fips_check(c, err) ? FC_KMS_OK : FC_KMS_USAGE;
+}
+
 static int fc_kms_call(const FCKmsConfig &c, Message &req, Message &reply, std::string &err, std::string &notes)
 {
   notes.clear();

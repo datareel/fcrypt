@@ -258,6 +258,13 @@ grep -q '"username": "kms:prod/app", "access": "KMS", "quantum_resistant": false
 check $? "--list-users --json shows the KMS slot"
 kmsopens k1.enc client.conf; check $? "fdecrypt --kms opens the file through the key server"
 kmsopens k1.enc client.conf prod/app; check $? "fdecrypt --kms=prod/app"
+# 12/27/2026: client.conf saved with a UTF-8 byte order mark (Notepad)
+printf '\xef\xbb\xbf' > bom.conf; cat client.conf >> bom.conf
+kmsopens k1.enc bom.conf; check $? "fdecrypt --kms with a client.conf that starts with a UTF-8 byte order mark"
+if [ ${FIPS} = 0 ]; then
+    # 12/27/2026: a local settings error is exit 1, not a refusal (2)
+    expect 1 "fdecrypt --kms with client.conf fips on outside FIPS mode is a usage error (exit 1)" ${FD} --kms --kms-config=fipson.conf --non-interactive --stdout k1.enc
+fi
 expect 2 "fdecrypt --kms=prod/none: no such KMS slot (exit 2)" ${FD} --kms=prod/none --kms-config=client.conf --non-interactive --stdout k1.enc
 ${FD} ${A} --stdout k1.enc 2>>${logFILE} | cmp -s - data.bin; check $? "the password still opens the file"
 expect 1 "--add-kms-user twice is refused" ${FC} ${A} --kms-config=client.conf --add-kms-user=prod/app k1.enc

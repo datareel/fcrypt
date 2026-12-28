@@ -1263,7 +1263,10 @@ int main(int argc, char **argv)
     }
     if(!list_users) {
       std::string kerr;
-      if(FC_kms_load_config(kms_config_file.c_str(), kms_config, kerr) != FC_KMS_OK) {
+      // 12/27/2026: and the FIPS mode check, so a settings error is a
+      // usage error (exit 1), not a refusal by the key server (exit 2)
+      if(FC_kms_load_config(kms_config_file.c_str(), kms_config, kerr) != FC_KMS_OK ||
+	 FC_kms_check_mode(kms_config, kerr) != FC_KMS_OK) {
 	cerr << "ERROR: " << kerr.c_str() << "\n" << flush;
 	return ExitProgram(FC_EXIT_USAGE);
       }
